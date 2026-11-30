@@ -658,10 +658,10 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
                   MVS Soluções Automotivas
                 </h1>
                 <p className="text-xs text-slate-500">
-                  Av. das Nações, 1480 — São Paulo/SP · CNPJ 38.492.110/0001-84
+                  Araripe Macedo, 567 — Jóquei Clube · CNPJ 46.215.635/0001-07
                 </p>
                 <p className="text-xs text-slate-500">
-                  Tel./WhatsApp: (11) 3490-8820 · contato@mvssolucoes.com.br
+                  Tel./WhatsApp: (85) 92181-5134 · Mvssolucoesautomotivas@hotmail.com
                 </p>
               </div>
             </div>
