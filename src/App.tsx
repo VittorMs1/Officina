@@ -80,7 +80,7 @@ const NAV_ITEMS: NavItem[] = [
     id: 'estoque',
     label: 'Controle de Estoque',
     title: 'Controle de Estoque',
-    ctaLabel: 'Nova Peça',
+    ctaLabel: 'Novo Item',
     icon: Package,
   },
   {
@@ -324,7 +324,7 @@ export default function App() {
     };
     setParts((prev) => [created, ...prev]);
     pushToast(
-      'Peça cadastrada no estoque',
+      'Item cadastrado no estoque',
       `${created.codigo} — ${created.nome} (${created.quantidade} un.).`,
       'success'
     );
@@ -335,8 +335,8 @@ export default function App() {
       prev.map((p) => (p.id === partId ? { ...updated, id: partId } : p))
     );
     pushToast(
-      'Peça atualizada',
-      `${updated.codigo} — ${updated.nome} salva com sucesso.`,
+      'Item atualizado',
+      `${updated.codigo} — ${updated.nome} salvo com sucesso.`,
       'info'
     );
   };

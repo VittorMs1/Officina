@@ -1,16 +1,19 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Boxes,
+  DollarSign,
   Edit3,
   Minus,
   Package,
   Plus,
   Search,
+  TrendingUp,
   X,
 } from 'lucide-react';
 import { Part } from '../types';
 import { PART_CATEGORIES } from '../data/mockData';
-import { formatBRL } from '../utils/format';
+import { formatBRL, formatNumberBR } from '../utils/format';
 import { StockLevelBadge } from './StatusBadge';
 
 interface InventoryViewProps {
@@ -31,13 +34,24 @@ export function InventoryView({
   onCloseExternalNewModal,
 }: InventoryViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
-  const [stockFilter, setStockFilter] = useState<'todas' | 'baixo'>('todas');
+  const [stockFilter, setStockFilter] = useState<'todos' | 'baixo'>('todos');
   const [editingPart, setEditingPart] = useState<Part | null>(null);
 
-  const lowStockCount = useMemo(
-    () => parts.filter((p) => p.quantidade <= p.estoqueMinimo).length,
-    [parts]
-  );
+  const summary = useMemo(() => {
+    const totalUnidades = parts.reduce((sum, p) => sum + p.quantidade, 0);
+    const totalCusto = parts.reduce(
+      (sum, p) => sum + p.quantidade * p.precoCusto,
+      0
+    );
+    const totalVenda = parts.reduce(
+      (sum, p) => sum + p.quantidade * p.precoVenda,
+      0
+    );
+    const lowStockCount = parts.filter(
+      (p) => p.quantidade <= p.estoqueMinimo
+    ).length;
+    return { totalUnidades, totalCusto, totalVenda, lowStockCount };
+  }, [parts]);
 
   const filteredParts = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -56,7 +70,61 @@ export function InventoryView({
 
   return (
     <div className="space-y-5">
-      {/* Toolbar */}
+      {/* Live Inventory Value Summary Cards */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-slate-600">
+              Total em Estoque
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <Boxes className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-bold text-slate-900 font-display tabular-nums">
+            {formatNumberBR(summary.totalUnidades)} un.
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            {parts.length} itens cadastrados · {summary.lowStockCount} em alerta
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-slate-600">
+              Valor Total em Estoque (Custo)
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center">
+              <DollarSign className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-bold text-slate-900 font-display tabular-nums">
+            {formatBRL(summary.totalCusto)}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Soma de (Qtd. Atual × Custo Unitário)
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-xl p-5">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-medium text-slate-600">
+              Valor Potencial de Venda
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
+              <TrendingUp className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="text-2xl font-bold text-emerald-700 font-display tabular-nums">
+            {formatBRL(summary.totalVenda)}
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Soma de (Qtd. Atual × Venda Unitária)
+          </p>
+        </div>
+      </div>
+
+      {/* Search + Filter Toolbar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -64,7 +132,7 @@ export function InventoryView({
             type="text"
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            placeholder="Buscar peça por código, nome ou categoria..."
+            placeholder="Buscar item por código, nome ou categoria..."
             className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
           />
         </div>
@@ -72,14 +140,14 @@ export function InventoryView({
         <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
           <button
             type="button"
-            onClick={() => setStockFilter('todas')}
+            onClick={() => setStockFilter('todos')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
-              stockFilter === 'todas'
+              stockFilter === 'todos'
                 ? 'bg-white text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            Todas{' '}
+            Todos{' '}
             <span className="ml-1 font-mono tabular-nums text-[11px] text-slate-400">
               {parts.length}
             </span>
@@ -95,19 +163,19 @@ export function InventoryView({
           >
             Estoque Baixo{' '}
             <span className="ml-1 font-mono tabular-nums text-[11px] text-red-500">
-              {lowStockCount}
+              {summary.lowStockCount}
             </span>
           </button>
         </div>
       </div>
 
-      {/* Parts Table */}
+      {/* Items Table (6 clean columns — fits desktop cleanly without horizontal clipping) */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {filteredParts.length === 0 ? (
           <div className="p-12 text-center">
             <Package className="w-10 h-10 text-slate-300 mx-auto mb-3" />
             <h3 className="text-sm font-semibold text-slate-900">
-              Nenhuma peça encontrada
+              Nenhum item encontrado
             </h3>
             <p className="text-xs text-slate-500 mt-1">
               Ajuste o filtro ou cadastre um novo item no estoque.
@@ -118,15 +186,12 @@ export function InventoryView({
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                  <th className="py-3.5 px-6">Código</th>
-                  <th className="py-3.5 px-4">Peça / Insumo</th>
-                  <th className="py-3.5 px-4">Categoria</th>
-                  <th className="py-3.5 px-4 text-center">Qtd. Atual</th>
-                  <th className="py-3.5 px-4 text-right">Mínimo</th>
-                  <th className="py-3.5 px-4 text-right">Custo</th>
-                  <th className="py-3.5 px-4 text-right">Venda</th>
-                  <th className="py-3.5 px-4">Situação</th>
-                  <th className="py-3.5 px-6 text-right">Editar</th>
+                  <th className="py-3.5 px-5">Item / Código</th>
+                  <th className="py-3.5 px-3 text-center">Qtd. em Estoque</th>
+                  <th className="py-3.5 px-3 text-right">Preço Unitário</th>
+                  <th className="py-3.5 px-3 text-right">Total em Estoque</th>
+                  <th className="py-3.5 px-3">Situação</th>
+                  <th className="py-3.5 px-5 text-right">Editar</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -134,7 +199,11 @@ export function InventoryView({
                   const isLow = part.quantidade <= part.estoqueMinimo;
                   const isCritical =
                     part.quantidade === 0 ||
-                    part.quantidade <= Math.max(1, Math.floor(part.estoqueMinimo / 2));
+                    part.quantidade <=
+                      Math.max(1, Math.floor(part.estoqueMinimo / 2));
+
+                  const totalVendaItem = part.quantidade * part.precoVenda;
+                  const totalCustoItem = part.quantidade * part.precoCusto;
 
                   return (
                     <tr
@@ -147,68 +216,110 @@ export function InventoryView({
                           : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="py-3.5 px-6 font-mono text-xs font-semibold text-slate-700 whitespace-nowrap">
-                        {part.codigo}
-                      </td>
-                      <td className="py-3.5 px-4 font-medium text-slate-900">
-                        {part.nome}
-                      </td>
-                      <td className="py-3.5 px-4 text-xs text-slate-600 whitespace-nowrap">
-                        {part.categoria}
-                      </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
-                        <div className="flex items-center justify-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onAdjustQuantity(part.id, -1)}
-                            disabled={part.quantidade === 0}
-                            className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
-                            aria-label={`Diminuir quantidade de ${part.nome}`}
-                          >
-                            <Minus className="w-3.5 h-3.5" />
-                          </button>
-                          <span
-                            className={`w-9 text-center font-mono font-semibold tabular-nums ${
-                              isLow
-                                ? isCritical
-                                  ? 'text-red-700'
-                                  : 'text-amber-700'
-                                : 'text-slate-900'
-                            }`}
-                          >
-                            {part.quantidade}
+                      <td className="py-3.5 px-5 min-w-[200px]">
+                        <div className="font-medium text-slate-900">
+                          {part.nome}
+                        </div>
+                        <div className="text-xs text-slate-500 mt-0.5 flex items-center gap-1.5">
+                          <span className="font-mono font-medium text-slate-600">
+                            {part.codigo}
                           </span>
-                          <button
-                            type="button"
-                            onClick={() => onAdjustQuantity(part.id, 1)}
-                            className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
-                            aria-label={`Aumentar quantidade de ${part.nome}`}
-                          >
-                            <Plus className="w-3.5 h-3.5" />
-                          </button>
+                          <span aria-hidden="true">·</span>
+                          <span>{part.categoria}</span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
-                        {part.estoqueMinimo} un.
+
+                      <td className="py-3.5 px-3 whitespace-nowrap">
+                        <div className="flex flex-col items-center">
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => onAdjustQuantity(part.id, -1)}
+                              disabled={part.quantidade === 0}
+                              className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                              aria-label={`Diminuir quantidade de ${part.nome}`}
+                            >
+                              <Minus className="w-3.5 h-3.5" />
+                            </button>
+                            <span
+                              className={`w-9 text-center font-mono font-semibold tabular-nums ${
+                                isLow
+                                  ? isCritical
+                                    ? 'text-red-700'
+                                    : 'text-amber-700'
+                                  : 'text-slate-900'
+                              }`}
+                            >
+                              {part.quantidade}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onAdjustQuantity(part.id, 1)}
+                              className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                              aria-label={`Aumentar quantidade de ${part.nome}`}
+                            >
+                              <Plus className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                          <span className="text-[11px] text-slate-400 font-mono tabular-nums mt-1">
+                            Mín: {part.estoqueMinimo} un.
+                          </span>
+                        </div>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
-                        {formatBRL(part.precoCusto)}
+
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                        <div className="text-xs font-mono tabular-nums text-slate-900">
+                          <span className="font-sans text-slate-500 mr-1.5">
+                            Venda:
+                          </span>
+                          <span className="font-semibold">
+                            {formatBRL(part.precoVenda)}
+                          </span>
+                          <span className="font-sans text-[11px] text-slate-400 ml-0.5">
+                            /un.
+                          </span>
+                        </div>
+                        <div className="text-xs font-mono tabular-nums text-slate-600 mt-1">
+                          <span className="font-sans text-slate-500 mr-1.5">
+                            Custo:
+                          </span>
+                          <span>{formatBRL(part.precoCusto)}</span>
+                          <span className="font-sans text-[11px] text-slate-400 ml-0.5">
+                            /un.
+                          </span>
+                        </div>
                       </td>
-                      <td className="py-3.5 px-4 text-right font-mono font-semibold text-slate-900 tabular-nums whitespace-nowrap">
-                        {formatBRL(part.precoVenda)}
+
+                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
+                        <div className="text-xs font-mono tabular-nums text-blue-700">
+                          <span className="font-sans text-slate-500 mr-1.5">
+                            Venda:
+                          </span>
+                          <span className="font-semibold">
+                            {formatBRL(totalVendaItem)}
+                          </span>
+                        </div>
+                        <div className="text-xs font-mono tabular-nums text-slate-600 mt-1">
+                          <span className="font-sans text-slate-500 mr-1.5">
+                            Custo:
+                          </span>
+                          <span>{formatBRL(totalCustoItem)}</span>
+                        </div>
                       </td>
-                      <td className="py-3.5 px-4 whitespace-nowrap">
+
+                      <td className="py-3.5 px-3 whitespace-nowrap">
                         <StockLevelBadge
                           quantidade={part.quantidade}
                           estoqueMinimo={part.estoqueMinimo}
                         />
                       </td>
-                      <td className="py-3.5 px-6 text-right whitespace-nowrap">
+
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
                         <button
                           type="button"
                           onClick={() => setEditingPart(part)}
                           className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Editar peça"
+                          title="Editar item"
                           aria-label={`Editar ${part.nome}`}
                         >
                           <Edit3 className="w-4 h-4" />
@@ -223,11 +334,11 @@ export function InventoryView({
         )}
       </div>
 
-      {/* New Part Modal */}
+      {/* New Item Modal */}
       {externalNewModalOpen && (
         <PartFormModal
-          title="Cadastrar Nova Peça"
-          submitLabel="Salvar Peça"
+          title="Cadastrar Novo Item"
+          submitLabel="Salvar Item"
           onClose={onCloseExternalNewModal}
           onSave={(partData) => {
             onAddPart(partData);
@@ -236,10 +347,10 @@ export function InventoryView({
         />
       )}
 
-      {/* Edit Part Modal */}
+      {/* Edit Item Modal */}
       {editingPart && (
         <PartFormModal
-          title="Editar Peça do Estoque"
+          title="Editar Item do Estoque"
           submitLabel="Salvar Alterações"
           initialPart={editingPart}
           onClose={() => setEditingPart(null)}
@@ -254,7 +365,7 @@ export function InventoryView({
 }
 
 /* -------------------------------------------------------------------------- */
-/*                           PART CREATE / EDIT MODAL                         */
+/*                           ITEM CREATE / EDIT MODAL                         */
 /* -------------------------------------------------------------------------- */
 
 function PartFormModal({
@@ -276,7 +387,7 @@ function PartFormModal({
     initialPart?.categoria ?? PART_CATEGORIES[0]
   );
   const [quantidade, setQuantidade] = useState(
-    initialPart ? String(initialPart.quantidade) : '10'
+    initialPart ? String(initialPart.quantidade) : '1'
   );
   const [estoqueMinimo, setEstoqueMinimo] = useState(
     initialPart ? String(initialPart.estoqueMinimo) : '4'
@@ -289,6 +400,16 @@ function PartFormModal({
   );
   const [error, setError] = useState('');
 
+  const parsedQtd = Math.max(0, parseInt(quantidade || '0', 10) || 0);
+  const parsedCusto = Math.max(
+    0,
+    parseFloat((precoCusto || '0').replace(',', '.')) || 0
+  );
+  const parsedVenda = Math.max(
+    0,
+    parseFloat((precoVenda || '0').replace(',', '.')) || 0
+  );
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const qtd = parseInt(quantidade, 10);
@@ -297,7 +418,7 @@ function PartFormModal({
     const venda = parseFloat(precoVenda.replace(',', '.'));
 
     if (!codigo.trim() || !nome.trim()) {
-      setError('Informe o código e o nome da peça.');
+      setError('Informe o código e o nome do item.');
       return;
     }
     if (isNaN(qtd) || qtd < 0 || isNaN(min) || min < 0) {
@@ -305,7 +426,7 @@ function PartFormModal({
       return;
     }
     if (isNaN(custo) || custo < 0 || isNaN(venda) || venda <= 0) {
-      setError('Informe valores válidos para preço de custo e venda.');
+      setError('Informe valores válidos para preço de custo e venda unitários.');
       return;
     }
 
@@ -376,7 +497,7 @@ function PartFormModal({
 
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-1">
-              Nome da Peça / Insumo *
+              Nome do Item / Insumo *
             </label>
             <input
               type="text"
@@ -390,7 +511,7 @@ function PartFormModal({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Quantidade Atual *
+                Quantidade em Estoque *
               </label>
               <input
                 type="number"
@@ -417,7 +538,7 @@ function PartFormModal({
           <div className="grid grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Preço de Custo (R$) *
+                Custo Unitário (R$) *
               </label>
               <input
                 type="number"
@@ -431,7 +552,7 @@ function PartFormModal({
             </div>
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1">
-                Preço de Venda (R$) *
+                Venda Unitária (R$) *
               </label>
               <input
                 type="number"
@@ -442,6 +563,26 @@ function PartFormModal({
                 placeholder="0,00"
                 className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
+            </div>
+          </div>
+
+          {/* Live Calculated Total Preview */}
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 text-xs space-y-1.5">
+            <div className="flex items-center justify-between text-slate-600">
+              <span>
+                Total em estoque (Custo · {parsedQtd} × {formatBRL(parsedCusto)}):
+              </span>
+              <strong className="font-mono text-slate-900 tabular-nums">
+                {formatBRL(parsedQtd * parsedCusto)}
+              </strong>
+            </div>
+            <div className="flex items-center justify-between text-slate-600">
+              <span>
+                Total em estoque (Venda · {parsedQtd} × {formatBRL(parsedVenda)}):
+              </span>
+              <strong className="font-mono text-blue-700 tabular-nums">
+                {formatBRL(parsedQtd * parsedVenda)}
+              </strong>
             </div>
           </div>
 
