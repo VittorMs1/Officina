@@ -35,34 +35,54 @@ interface NewOSModalProps {
   clients: Client[];
   parts: Part[];
   nextNumber: string;
+  initialOS?: ServiceOrder;
   onClose: () => void;
   onCreate: (os: Omit<ServiceOrder, 'id'>) => void;
+  onUpdate?: (osId: string, updated: Omit<ServiceOrder, 'id'>) => void;
 }
+
+const QUICK_SERVICES: Array<{ descricao: string; valor: number }> = [
+  { descricao: 'Troca de óleo e filtros', valor: 120 },
+  { descricao: 'Alinhamento e balanceamento', valor: 140 },
+  { descricao: 'Diagnóstico computadorizado (scanner)', valor: 90 },
+  { descricao: 'Revisão sistema de freios', valor: 180 },
+];
 
 export function NewOSModal({
   clients,
   parts,
   nextNumber,
+  initialOS,
   onClose,
   onCreate,
+  onUpdate,
 }: NewOSModalProps) {
+  const isEditing = Boolean(initialOS);
   const firstClient = clients[0];
-  const [clienteId, setClienteId] = useState(firstClient?.id ?? '');
-  const [veiculoId, setVeiculoId] = useState(
-    firstClient?.veiculos[0]?.id ?? ''
+  const [clienteId, setClienteId] = useState(
+    initialOS?.clienteId ?? firstClient?.id ?? ''
   );
-  const [mecanico, setMecanico] = useState(MECHANICS[0]);
-  const [descricaoProblema, setDescricaoProblema] = useState('');
+  const [veiculoId, setVeiculoId] = useState(
+    initialOS?.veiculoId ?? firstClient?.veiculos[0]?.id ?? ''
+  );
+  const [mecanico, setMecanico] = useState(
+    initialOS?.mecanico ?? MECHANICS[0]
+  );
+  const [descricaoProblema, setDescricaoProblema] = useState(
+    initialOS?.descricaoProblema ?? ''
+  );
 
   // Serviços (mão de obra)
-  const [servicos, setServicos] = useState<OSServiceItem[]>([
-    { id: 's-init', descricao: 'Diagnóstico e mão de obra geral', valor: 150 },
-  ]);
+  const [servicos, setServicos] = useState<OSServiceItem[]>(
+    initialOS
+      ? initialOS.servicos
+      : [{ id: 's-init', descricao: 'Diagnóstico e mão de obra geral', valor: 150 }]
+  );
   const [novaDescServico, setNovaDescServico] = useState('');
   const [novoValorServico, setNovoValorServico] = useState('');
 
   // Peças selecionadas
-  const [pecasOS, setPecasOS] = useState<OSPartItem[]>([]);
+  const [pecasOS, setPecasOS] = useState<OSPartItem[]>(initialOS?.pecas ?? []);
   const [selectedPartId, setSelectedPartId] = useState(parts[0]?.id ?? '');
   const [partQty, setPartQty] = useState('1');
 
@@ -164,17 +184,37 @@ export function NewOSModal({
       return;
     }
 
-    onCreate({
-      numero: nextNumber,
+    const payload: Omit<ServiceOrder, 'id'> = {
+      numero: initialOS ? initialOS.numero : nextNumber,
       clienteId,
       veiculoId,
       mecanico,
       descricaoProblema: descricaoProblema.trim(),
-      status: 'Aberta',
-      dataAbertura: getTodayISO(),
+      status: initialOS ? initialOS.status : 'Aberta',
+      dataAbertura: initialOS ? initialOS.dataAbertura : getTodayISO(),
+      dataFechamento: initialOS?.dataFechamento,
+      formaPagamento: initialOS?.formaPagamento,
       servicos,
       pecas: pecasOS,
-    });
+    };
+
+    if (initialOS && onUpdate) {
+      onUpdate(initialOS.id, payload);
+    } else {
+      onCreate(payload);
+    }
+  };
+
+  const handleAddQuickService = (preset: { descricao: string; valor: number }) => {
+    setError('');
+    setServicos((prev) => [
+      ...prev,
+      {
+        id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        descricao: preset.descricao,
+        valor: preset.valor,
+      },
+    ]);
   };
 
   return (
@@ -183,11 +223,15 @@ export function NewOSModal({
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
-              Nova Ordem de Serviço{' '}
-              <span className="font-mono text-blue-600">{nextNumber}</span>
+              {isEditing ? 'Editar Ordem de Serviço' : 'Nova Ordem de Serviço'}{' '}
+              <span className="font-mono text-blue-600">
+                {initialOS ? initialOS.numero : nextNumber}
+              </span>
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Preencha os dados do veículo, mão de obra e peças utilizadas
+              {isEditing
+                ? 'Atualize diagnóstico, mecânico, serviços ou peças desta OS'
+                : 'Preencha os dados do veículo, mão de obra e peças utilizadas'}
             </p>
           </div>
           <button
@@ -278,9 +322,23 @@ export function NewOSModal({
 
           {/* Services (Labor) */}
           <div className="border-t border-slate-200 pt-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">
-              Serviços (Mão de Obra)
-            </h3>
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+              <h3 className="text-sm font-semibold text-slate-900">
+                Serviços (Mão de Obra)
+              </h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {QUICK_SERVICES.map((preset) => (
+                  <button
+                    key={preset.descricao}
+                    type="button"
+                    onClick={() => handleAddQuickService(preset)}
+                    className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 rounded-md transition-colors whitespace-nowrap"
+                  >
+                    + {preset.descricao}
+                  </button>
+                ))}
+              </div>
+            </div>
             <div className="flex flex-col sm:flex-row gap-2 mb-3">
               <input
                 type="text"
@@ -446,7 +504,7 @@ export function NewOSModal({
               type="submit"
               className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
             >
-              Abrir Ordem de Serviço
+              {isEditing ? 'Salvar Alterações da OS' : 'Abrir Ordem de Serviço'}
             </button>
           </div>
         </form>

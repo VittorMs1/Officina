@@ -56,25 +56,11 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   {
-    id: 'dashboard',
-    label: 'Dashboard',
-    title: 'Visão Geral',
-    ctaLabel: 'Nova OS',
-    icon: LayoutDashboard,
-  },
-  {
     id: 'ordens',
     label: 'Ordens de Serviço',
     title: 'Ordens de Serviço',
     ctaLabel: 'Nova OS',
     icon: ClipboardList,
-  },
-  {
-    id: 'clientes',
-    label: 'Clientes e Veículos',
-    title: 'Clientes e Veículos',
-    ctaLabel: 'Novo Cliente',
-    icon: Users,
   },
   {
     id: 'estoque',
@@ -90,10 +76,24 @@ const NAV_ITEMS: NavItem[] = [
     ctaLabel: 'Novo Lançamento',
     icon: DollarSign,
   },
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    title: 'Visão Geral',
+    ctaLabel: 'Nova OS',
+    icon: LayoutDashboard,
+  },
+  {
+    id: 'clientes',
+    label: 'Clientes e Veículos',
+    title: 'Clientes e Veículos',
+    ctaLabel: 'Novo Cliente',
+    icon: Users,
+  },
 ];
 
 export default function App() {
-  const [activeModule, setActiveModule] = useState<ModuleId>('dashboard');
+  const [activeModule, setActiveModule] = useState<ModuleId>('ordens');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // In-memory application state
@@ -108,6 +108,7 @@ export default function App() {
 
   // Global OS & module creation modals
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
+  const [editingOS, setEditingOS] = useState<ServiceOrder | null>(null);
   const [closingOS, setClosingOS] = useState<ServiceOrder | null>(null);
   const [receiptOS, setReceiptOS] = useState<ServiceOrder | null>(null);
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
@@ -166,6 +167,19 @@ export default function App() {
       `${created.numero} aberta com sucesso`,
       `Valor estimado: ${formatBRL(totalGeral)}.`,
       'success'
+    );
+  };
+
+  const handleUpdateOS = (osId: string, updated: Omit<ServiceOrder, 'id'>) => {
+    setServiceOrders((prev) =>
+      prev.map((os) => (os.id === osId ? { ...updated, id: osId } : os))
+    );
+    setEditingOS(null);
+    const { totalGeral } = calculateOSBreakdown(updated);
+    pushToast(
+      `${updated.numero} atualizada`,
+      `Novo total estimado: ${formatBRL(totalGeral)}.`,
+      'info'
     );
   };
 
@@ -541,6 +555,7 @@ export default function App() {
               serviceOrders={serviceOrders}
               clients={clients}
               onOpenNewOS={() => setIsNewOSOpen(true)}
+              onEditOS={(os) => setEditingOS(os)}
               onChangeStatus={handleChangeOSStatus}
               onRequestCloseOS={(os) => setClosingOS(os)}
               onOpenReceipt={(os) => setReceiptOS(os)}
@@ -583,13 +598,18 @@ export default function App() {
       </div>
 
       {/* Global OS Modals (accessible from Dashboard, OS, and Client History) */}
-      {isNewOSOpen && (
+      {(isNewOSOpen || editingOS) && (
         <NewOSModal
           clients={clients}
           parts={parts}
           nextNumber={nextOSNumber}
-          onClose={() => setIsNewOSOpen(false)}
+          initialOS={editingOS ?? undefined}
+          onClose={() => {
+            setIsNewOSOpen(false);
+            setEditingOS(null);
+          }}
           onCreate={handleCreateOS}
+          onUpdate={handleUpdateOS}
         />
       )}
 
