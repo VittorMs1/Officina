@@ -1,0 +1,546 @@
+import {
+  Client,
+  FinancialEntry,
+  MonthlyCashflow,
+  Part,
+  ServiceOrder,
+} from '../types';
+
+export const MECHANICS = [
+  'Carlos Eduardo',
+  'Rafael Mendes',
+  'Tiago Nascimento',
+  'Bruno Ferreira',
+];
+
+export const PART_CATEGORIES = [
+  'Lubrificantes',
+  'Filtros',
+  'Freios',
+  'Motor e Correias',
+  'Ignição',
+  'Elétrica',
+  'Suspensão',
+];
+
+export const FINANCE_CATEGORIES_ENTRADA = [
+  'Ordem de Serviço',
+  'Serviços Avulsos',
+  'Venda de Peças',
+  'Outras Receitas',
+];
+
+export const FINANCE_CATEGORIES_SAIDA = [
+  'Compra de Peças',
+  'Aluguel',
+  'Energia Elétrica',
+  'Salários',
+  'Ferramentas e Equipamentos',
+  'Despesas Administrativas',
+];
+
+export const INITIAL_CLIENTS: Client[] = [
+  {
+    id: 'cli-1',
+    nome: 'Marcelo Almeida Santos',
+    telefone: '(11) 98421-3309',
+    documento: '348.912.408-22',
+    email: 'marcelo.almeida@email.com',
+    veiculos: [
+      {
+        id: 'vei-1',
+        marca: 'Chevrolet',
+        modelo: 'Onix LT 1.0 Turbo',
+        ano: 2022,
+        placa: 'FGR4B82',
+        kmAtual: 46800,
+      },
+      {
+        id: 'vei-7',
+        marca: 'Fiat',
+        modelo: 'Argo Drive 1.0',
+        ano: 2021,
+        placa: 'EKO2C19',
+        kmAtual: 52300,
+      },
+    ],
+  },
+  {
+    id: 'cli-2',
+    nome: 'Patrícia Oliveira Lima',
+    telefone: '(11) 99104-7751',
+    documento: '412.605.188-90',
+    email: 'patricia.lima@email.com',
+    veiculos: [
+      {
+        id: 'vei-2',
+        marca: 'Hyundai',
+        modelo: 'HB20 Comfort 1.0',
+        ano: 2021,
+        placa: 'BRA3E14',
+        kmAtual: 61400,
+      },
+    ],
+  },
+  {
+    id: 'cli-3',
+    nome: 'Roberto Carlos Nogueira',
+    telefone: '(11) 97630-1184',
+    documento: '219.874.538-04',
+    email: 'roberto.nogueira@email.com',
+    veiculos: [
+      {
+        id: 'vei-3',
+        marca: 'Toyota',
+        modelo: 'Corolla XEi 2.0',
+        ano: 2020,
+        placa: 'GHT7A95',
+        kmAtual: 84200,
+      },
+    ],
+  },
+  {
+    id: 'cli-4',
+    nome: 'Fernanda Cristina Souza',
+    telefone: '(11) 96518-4920',
+    documento: '389.110.748-15',
+    email: 'fernanda.souza@email.com',
+    veiculos: [
+      {
+        id: 'vei-4',
+        marca: 'Volkswagen',
+        modelo: 'Gol 1.6 MSI',
+        ano: 2019,
+        placa: 'DKM9J31',
+        kmAtual: 98500,
+      },
+    ],
+  },
+  {
+    id: 'cli-5',
+    nome: 'Construtora Horizonte Ltda',
+    telefone: '(11) 98842-6012',
+    documento: '27.481.903/0001-56',
+    email: 'frota@horizonteltda.com.br',
+    veiculos: [
+      {
+        id: 'vei-5',
+        marca: 'Fiat',
+        modelo: 'Strada Freedom 1.3',
+        ano: 2023,
+        placa: 'STF5D47',
+        kmAtual: 38900,
+      },
+    ],
+  },
+  {
+    id: 'cli-6',
+    nome: 'Eduardo Henrique Duarte',
+    telefone: '(11) 99375-8840',
+    documento: '295.443.818-67',
+    email: 'eduardo.duarte@email.com',
+    veiculos: [
+      {
+        id: 'vei-6',
+        marca: 'Jeep',
+        modelo: 'Compass Longitude T270',
+        ano: 2022,
+        placa: 'JCP8H63',
+        kmAtual: 54100,
+      },
+    ],
+  },
+];
+
+export const INITIAL_PARTS: Part[] = [
+  {
+    id: 'pec-1',
+    codigo: 'LUB-5W30',
+    nome: 'Óleo 5W30 Sintético (1L)',
+    categoria: 'Lubrificantes',
+    quantidade: 28,
+    estoqueMinimo: 10,
+    precoCusto: 32.0,
+    precoVenda: 58.0,
+  },
+  {
+    id: 'pec-2',
+    codigo: 'FLT-0102',
+    nome: 'Filtro de Óleo Blindado',
+    categoria: 'Filtros',
+    quantidade: 14,
+    estoqueMinimo: 6,
+    precoCusto: 18.5,
+    precoVenda: 42.0,
+  },
+  {
+    id: 'pec-3',
+    codigo: 'FRD-2040',
+    nome: 'Pastilha de Freio Dianteira (Jogo)',
+    categoria: 'Freios',
+    quantidade: 3,
+    estoqueMinimo: 5, // Alerta de estoque baixo #1
+    precoCusto: 95.0,
+    precoVenda: 185.0,
+  },
+  {
+    id: 'pec-4',
+    codigo: 'MTR-3110',
+    nome: 'Kit Correia Dentada + Tensor',
+    categoria: 'Motor e Correias',
+    quantidade: 2,
+    estoqueMinimo: 4, // Alerta de estoque baixo #2
+    precoCusto: 175.0,
+    precoVenda: 340.0,
+  },
+  {
+    id: 'pec-5',
+    codigo: 'IGN-4088',
+    nome: 'Jogo de Velas de Ignição (4 un.)',
+    categoria: 'Ignição',
+    quantidade: 9,
+    estoqueMinimo: 4,
+    precoCusto: 78.0,
+    precoVenda: 155.0,
+  },
+  {
+    id: 'pec-6',
+    codigo: 'FRD-5015',
+    nome: 'Fluido de Freio DOT 4 (500ml)',
+    categoria: 'Freios',
+    quantidade: 12,
+    estoqueMinimo: 5,
+    precoCusto: 22.0,
+    precoVenda: 48.0,
+  },
+  {
+    id: 'pec-7',
+    codigo: 'FLT-0218',
+    nome: 'Filtro de Ar do Motor',
+    categoria: 'Filtros',
+    quantidade: 11,
+    estoqueMinimo: 5,
+    precoCusto: 24.0,
+    precoVenda: 55.0,
+  },
+  {
+    id: 'pec-8',
+    codigo: 'ELE-6060',
+    nome: 'Bateria Automotiva 60Ah Selada',
+    categoria: 'Elétrica',
+    quantidade: 5,
+    estoqueMinimo: 3,
+    precoCusto: 290.0,
+    precoVenda: 480.0,
+  },
+];
+
+// Datas recentes dentro do mês corrente (novembro/2026)
+export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
+  {
+    id: 'os-1006',
+    numero: 'OS-1006',
+    clienteId: 'cli-1',
+    veiculoId: 'vei-1',
+    mecanico: 'Carlos Eduardo',
+    descricaoProblema:
+      'Revisão programada de 45.000 km com troca de óleo, filtros e inspeção de freios.',
+    status: 'Em Andamento',
+    dataAbertura: '2026-11-28',
+    servicos: [
+      { id: 'srv-1', descricao: 'Mão de obra revisão 45.000 km', valor: 220.0 },
+      { id: 'srv-2', descricao: 'Alinhamento e balanceamento 4 rodas', valor: 140.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-1',
+        codigo: 'LUB-5W30',
+        nome: 'Óleo 5W30 Sintético (1L)',
+        quantidade: 4,
+        valorUnitario: 58.0,
+      },
+      {
+        pecaId: 'pec-2',
+        codigo: 'FLT-0102',
+        nome: 'Filtro de Óleo Blindado',
+        quantidade: 1,
+        valorUnitario: 42.0,
+      },
+      {
+        pecaId: 'pec-7',
+        codigo: 'FLT-0218',
+        nome: 'Filtro de Ar do Motor',
+        quantidade: 1,
+        valorUnitario: 55.0,
+      },
+    ],
+  },
+  {
+    id: 'os-1005',
+    numero: 'OS-1005',
+    clienteId: 'cli-6',
+    veiculoId: 'vei-6',
+    mecanico: 'Rafael Mendes',
+    descricaoProblema:
+      'Ruído metálico nas rodas dianteiras ao frear e pedal levemente esponjoso.',
+    status: 'Em Andamento',
+    dataAbertura: '2026-11-27',
+    servicos: [
+      { id: 'srv-3', descricao: 'Substituição de pastilhas dianteiras', valor: 180.0 },
+      { id: 'srv-4', descricao: 'Sangria e troca do fluido de freio', valor: 110.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-3',
+        codigo: 'FRD-2040',
+        nome: 'Pastilha de Freio Dianteira (Jogo)',
+        quantidade: 1,
+        valorUnitario: 185.0,
+      },
+      {
+        pecaId: 'pec-6',
+        codigo: 'FRD-5015',
+        nome: 'Fluido de Freio DOT 4 (500ml)',
+        quantidade: 2,
+        valorUnitario: 48.0,
+      },
+    ],
+  },
+  {
+    id: 'os-1004',
+    numero: 'OS-1004',
+    clienteId: 'cli-4',
+    veiculoId: 'vei-4',
+    mecanico: 'Tiago Nascimento',
+    descricaoProblema:
+      'Troca preventiva do kit de correia dentada aos 98.000 km e falha leve na partida a frio.',
+    status: 'Aguardando Peça',
+    dataAbertura: '2026-11-25',
+    servicos: [
+      { id: 'srv-5', descricao: 'Troca de kit correia dentada e sincronismo', valor: 380.0 },
+      { id: 'srv-6', descricao: 'Diagnóstico computadorizado via scanner', valor: 90.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-4',
+        codigo: 'MTR-3110',
+        nome: 'Kit Correia Dentada + Tensor',
+        quantidade: 1,
+        valorUnitario: 340.0,
+      },
+      {
+        pecaId: 'pec-5',
+        codigo: 'IGN-4088',
+        nome: 'Jogo de Velas de Ignição (4 un.)',
+        quantidade: 1,
+        valorUnitario: 155.0,
+      },
+    ],
+  },
+  {
+    id: 'os-1003',
+    numero: 'OS-1003',
+    clienteId: 'cli-5',
+    veiculoId: 'vei-5',
+    mecanico: 'Bruno Ferreira',
+    descricaoProblema:
+      'Veículo sem carga na partida pela manhã; cliente relata luz de bateria piscando.',
+    status: 'Aberta',
+    dataAbertura: '2026-11-29',
+    servicos: [
+      { id: 'srv-7', descricao: 'Teste de alternador e sistema de carga', valor: 95.0 },
+      { id: 'srv-8', descricao: 'Substituição de bateria e limpeza de bornes', valor: 65.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-8',
+        codigo: 'ELE-6060',
+        nome: 'Bateria Automotiva 60Ah Selada',
+        quantidade: 1,
+        valorUnitario: 480.0,
+      },
+    ],
+  },
+  {
+    id: 'os-1002',
+    numero: 'OS-1002',
+    clienteId: 'cli-3',
+    veiculoId: 'vei-3',
+    mecanico: 'Carlos Eduardo',
+    descricaoProblema:
+      'Revisão completa de 80.000 km: troca de óleo, filtros, velas e fluido de freio.',
+    status: 'Fechada',
+    dataAbertura: '2026-11-18',
+    dataFechamento: '2026-11-19',
+    formaPagamento: 'Cartão de Crédito',
+    servicos: [
+      { id: 'srv-9', descricao: 'Revisão completa de 80.000 km', valor: 420.0 },
+      { id: 'srv-10', descricao: 'Limpeza de corpo de borboleta e injeção', valor: 160.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-1',
+        codigo: 'LUB-5W30',
+        nome: 'Óleo 5W30 Sintético (1L)',
+        quantidade: 5,
+        valorUnitario: 58.0,
+      },
+      {
+        pecaId: 'pec-2',
+        codigo: 'FLT-0102',
+        nome: 'Filtro de Óleo Blindado',
+        quantidade: 1,
+        valorUnitario: 42.0,
+      },
+      {
+        pecaId: 'pec-5',
+        codigo: 'IGN-4088',
+        nome: 'Jogo de Velas de Ignição (4 un.)',
+        quantidade: 1,
+        valorUnitario: 155.0,
+      },
+      {
+        pecaId: 'pec-6',
+        codigo: 'FRD-5015',
+        nome: 'Fluido de Freio DOT 4 (500ml)',
+        quantidade: 1,
+        valorUnitario: 48.0,
+      },
+    ],
+  },
+  {
+    id: 'os-1001',
+    numero: 'OS-1001',
+    clienteId: 'cli-2',
+    veiculoId: 'vei-2',
+    mecanico: 'Rafael Mendes',
+    descricaoProblema:
+      'Troca de óleo de rotina e verificação de pastilhas dianteiras.',
+    status: 'Fechada',
+    dataAbertura: '2026-11-10',
+    dataFechamento: '2026-11-10',
+    formaPagamento: 'PIX',
+    servicos: [
+      { id: 'srv-11', descricao: 'Troca de óleo e filtros', valor: 120.0 },
+      { id: 'srv-12', descricao: 'Troca de pastilhas de freio dianteiras', valor: 150.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-1',
+        codigo: 'LUB-5W30',
+        nome: 'Óleo 5W30 Sintético (1L)',
+        quantidade: 4,
+        valorUnitario: 58.0,
+      },
+      {
+        pecaId: 'pec-2',
+        codigo: 'FLT-0102',
+        nome: 'Filtro de Óleo Blindado',
+        quantidade: 1,
+        valorUnitario: 42.0,
+      },
+      {
+        pecaId: 'pec-3',
+        codigo: 'FRD-2040',
+        nome: 'Pastilha de Freio Dianteira (Jogo)',
+        quantidade: 1,
+        valorUnitario: 185.0,
+      },
+    ],
+  },
+];
+
+export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
+  {
+    id: 'fin-1',
+    data: '2026-11-26',
+    descricao: 'Serviço avulso — Alinhamento e balanceamento (Fiat Argo)',
+    tipo: 'Entrada',
+    categoria: 'Serviços Avulsos',
+    formaPagamento: 'Cartão de Débito',
+    valor: 180.0,
+  },
+  {
+    id: 'fin-2',
+    data: '2026-11-24',
+    descricao: 'Reposição de estoque — Distribuidora AutoPeças Sul',
+    tipo: 'Saida',
+    categoria: 'Compra de Peças',
+    formaPagamento: 'Boleto',
+    valor: 2450.0,
+  },
+  {
+    id: 'fin-3',
+    data: '2026-11-22',
+    descricao: 'Revisão e troca de embreagem — Cliente Balcão (VW Fox)',
+    tipo: 'Entrada',
+    categoria: 'Serviços Avulsos',
+    formaPagamento: 'Cartão de Crédito',
+    valor: 1640.0,
+  },
+  {
+    id: 'fin-4',
+    data: '2026-11-19',
+    descricao: 'Fechamento OS-1002 — Roberto Carlos Nogueira (Corolla XEi 2.0)',
+    tipo: 'Entrada',
+    categoria: 'Ordem de Serviço',
+    formaPagamento: 'Cartão de Crédito',
+    valor: 1115.0,
+    osNumero: 'OS-1002',
+  },
+  {
+    id: 'fin-5',
+    data: '2026-11-15',
+    descricao: 'Conta de Energia Elétrica — Galpão Oficina',
+    tipo: 'Saida',
+    categoria: 'Energia Elétrica',
+    formaPagamento: 'Boleto',
+    valor: 890.0,
+  },
+  {
+    id: 'fin-6',
+    data: '2026-11-12',
+    descricao: 'Diagnóstico de injeção e higienização A/C (Honda Civic)',
+    tipo: 'Entrada',
+    categoria: 'Serviços Avulsos',
+    formaPagamento: 'PIX',
+    valor: 520.0,
+  },
+  {
+    id: 'fin-7',
+    data: '2026-11-10',
+    descricao: 'Fechamento OS-1001 — Patrícia Oliveira Lima (HB20 Comfort 1.0)',
+    tipo: 'Entrada',
+    categoria: 'Ordem de Serviço',
+    formaPagamento: 'PIX',
+    valor: 729.0,
+    osNumero: 'OS-1001',
+  },
+  {
+    id: 'fin-8',
+    data: '2026-11-05',
+    descricao: 'Aluguel mensal do galpão comercial',
+    tipo: 'Saida',
+    categoria: 'Aluguel',
+    formaPagamento: 'Transferência',
+    valor: 3600.0,
+  },
+  {
+    id: 'fin-9',
+    data: '2026-11-04',
+    descricao: 'Manutenção preventiva frota local (3 veículos)',
+    tipo: 'Entrada',
+    categoria: 'Ordem de Serviço',
+    formaPagamento: 'PIX',
+    valor: 4980.0,
+  },
+];
+
+// Histórico dos 5 meses anteriores para compor o gráfico de 6 meses (o 6º mês é o mês atual dinâmico)
+export const HISTORICAL_CASHFLOW: MonthlyCashflow[] = [
+  { mes: 'Jun', entradas: 14200, saidas: 8900 },
+  { mes: 'Jul', entradas: 16800, saidas: 9400 },
+  { mes: 'Ago', entradas: 15400, saidas: 9100 },
+  { mes: 'Set', entradas: 18900, saidas: 10200 },
+  { mes: 'Out', entradas: 17650, saidas: 9850 },
+];

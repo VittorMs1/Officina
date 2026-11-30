@@ -1,0 +1,6 @@
+{
+  "name": "OficinaPro",
+  "description": "Sistema completo de gestão para oficina mecânica com Dashboard, Ordens de Serviço, Clientes e Veículos, Estoque e Financeiro.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}
