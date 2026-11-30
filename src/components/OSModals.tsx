@@ -657,12 +657,12 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
                 <h1 className="text-lg font-bold font-display tracking-tight text-slate-900">
                   MVS Soluções Automotivas
                 </h1>
-                <p className="text-xs text-slate-500">
-                  Araripe Macedo, 567 — Jóquei Clube · CNPJ 46.215.635/0001-07
-                </p>
-                <p className="text-xs text-slate-500">
-                  Tel./WhatsApp: (85) 92181-5134 · Mvssolucoesautomotivas@hotmail.com
-                </p>
+                <div className="text-xs text-slate-500 leading-relaxed mt-0.5">
+                  <p>Araripe Macedo, 567 — Jóquei Clube</p>
+                  <p>CNPJ: 46.215.635/0001-07</p>
+                  <p>Tel./WhatsApp: (85) 92181-5134</p>
+                  <p className="break-all">Mvssolucoesautomotivas@hotmail.com</p>
+                </div>
               </div>
             </div>
 
