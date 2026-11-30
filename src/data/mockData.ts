@@ -6,6 +6,37 @@ import {
   ServiceOrder,
 } from '../types';
 
+function daysOffsetISO(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+const MONTH_SHORT_PT = [
+  'Jan',
+  'Fev',
+  'Mar',
+  'Abr',
+  'Mai',
+  'Jun',
+  'Jul',
+  'Ago',
+  'Set',
+  'Out',
+  'Nov',
+  'Dez',
+];
+
+function monthsAgoLabel(monthsAgo: number): string {
+  const d = new Date();
+  d.setDate(1);
+  d.setMonth(d.getMonth() - monthsAgo);
+  return MONTH_SHORT_PT[d.getMonth()];
+}
+
 export const MECHANICS = [
   'Carlos Eduardo',
   'Rafael Mendes',
@@ -43,7 +74,7 @@ export const INITIAL_CLIENTS: Client[] = [
   {
     id: 'cli-1',
     nome: 'Marcelo Almeida Santos',
-    telefone: '(11) 98421-3309',
+    telefone: '(85) 98421-3309',
     documento: '348.912.408-22',
     email: 'marcelo.almeida@email.com',
     veiculos: [
@@ -54,6 +85,8 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2022,
         placa: 'FGR4B82',
         kmAtual: 46800,
+        proximaRevisaoKm: 56000,
+        proximaRevisaoData: daysOffsetISO(120),
       },
       {
         id: 'vei-7',
@@ -62,13 +95,15 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2021,
         placa: 'EKO2C19',
         kmAtual: 52300,
+        proximaRevisaoKm: 52000, // revisão vencida por KM
+        proximaRevisaoData: daysOffsetISO(-5),
       },
     ],
   },
   {
     id: 'cli-2',
     nome: 'Patrícia Oliveira Lima',
-    telefone: '(11) 99104-7751',
+    telefone: '(85) 99104-7751',
     documento: '412.605.188-90',
     email: 'patricia.lima@email.com',
     veiculos: [
@@ -79,13 +114,15 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2021,
         placa: 'BRA3E14',
         kmAtual: 61400,
+        proximaRevisaoKm: 71000,
+        proximaRevisaoData: daysOffsetISO(180),
       },
     ],
   },
   {
     id: 'cli-3',
     nome: 'Roberto Carlos Nogueira',
-    telefone: '(11) 97630-1184',
+    telefone: '(85) 97630-1184',
     documento: '219.874.538-04',
     email: 'roberto.nogueira@email.com',
     veiculos: [
@@ -96,13 +133,15 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2020,
         placa: 'GHT7A95',
         kmAtual: 84200,
+        proximaRevisaoKm: 85000, // revisão próxima (800 km)
+        proximaRevisaoData: daysOffsetISO(10),
       },
     ],
   },
   {
     id: 'cli-4',
     nome: 'Fernanda Cristina Souza',
-    telefone: '(11) 96518-4920',
+    telefone: '(85) 96518-4920',
     documento: '389.110.748-15',
     email: 'fernanda.souza@email.com',
     veiculos: [
@@ -113,13 +152,15 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2019,
         placa: 'DKM9J31',
         kmAtual: 98500,
+        proximaRevisaoKm: 108000,
+        proximaRevisaoData: daysOffsetISO(150),
       },
     ],
   },
   {
     id: 'cli-5',
     nome: 'Construtora Horizonte Ltda',
-    telefone: '(11) 98842-6012',
+    telefone: '(85) 98842-6012',
     documento: '27.481.903/0001-56',
     email: 'frota@horizonteltda.com.br',
     veiculos: [
@@ -130,13 +171,15 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2023,
         placa: 'STF5D47',
         kmAtual: 38900,
+        proximaRevisaoKm: 40000,
+        proximaRevisaoData: daysOffsetISO(12), // revisão próxima
       },
     ],
   },
   {
     id: 'cli-6',
     nome: 'Eduardo Henrique Duarte',
-    telefone: '(11) 99375-8840',
+    telefone: '(85) 99375-8840',
     documento: '295.443.818-67',
     email: 'eduardo.duarte@email.com',
     veiculos: [
@@ -147,6 +190,8 @@ export const INITIAL_CLIENTS: Client[] = [
         ano: 2022,
         placa: 'JCP8H63',
         kmAtual: 54100,
+        proximaRevisaoKm: 64000,
+        proximaRevisaoData: daysOffsetISO(160),
       },
     ],
   },
@@ -179,7 +224,7 @@ export const INITIAL_PARTS: Part[] = [
     nome: 'Pastilha de Freio Dianteira (Jogo)',
     categoria: 'Freios',
     quantidade: 3,
-    estoqueMinimo: 5, // Alerta de estoque baixo #1
+    estoqueMinimo: 5,
     precoCusto: 95.0,
     precoVenda: 185.0,
   },
@@ -189,7 +234,7 @@ export const INITIAL_PARTS: Part[] = [
     nome: 'Kit Correia Dentada + Tensor',
     categoria: 'Motor e Correias',
     quantidade: 2,
-    estoqueMinimo: 4, // Alerta de estoque baixo #2
+    estoqueMinimo: 4,
     precoCusto: 175.0,
     precoVenda: 340.0,
   },
@@ -235,8 +280,43 @@ export const INITIAL_PARTS: Part[] = [
   },
 ];
 
-// Datas recentes dentro do mês corrente (novembro/2026)
+// Datas relativas à data atual para funcionar nas visões Dia, Semana e Mês
 export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
+  {
+    id: 'os-1007',
+    numero: 'OS-1007',
+    clienteId: 'cli-1',
+    veiculoId: 'vei-7',
+    mecanico: 'Bruno Ferreira',
+    descricaoProblema:
+      'Orçamento para revisão dos 50.000 km: troca de óleo, velas, filtros e limpeza de bicos.',
+    status: 'Orçamento',
+    dataAbertura: daysOffsetISO(0),
+    dataPrevisaoEntrega: daysOffsetISO(2),
+    kmEntrada: 52300,
+    nivelCombustivel: '1/2',
+    observacoesEntrada: 'Cliente solicitou orçamento detalhado pelo WhatsApp antes de liberar.',
+    servicos: [
+      { id: 'srv-13', descricao: 'Mão de obra revisão 50.000 km', valor: 210.0 },
+      { id: 'srv-14', descricao: 'Limpeza de bicos injetores', valor: 130.0 },
+    ],
+    pecas: [
+      {
+        pecaId: 'pec-1',
+        codigo: 'LUB-5W30',
+        nome: 'Óleo 5W30 Sintético (1L)',
+        quantidade: 3,
+        valorUnitario: 58.0,
+      },
+      {
+        pecaId: 'pec-5',
+        codigo: 'IGN-4088',
+        nome: 'Jogo de Velas de Ignição (4 un.)',
+        quantidade: 1,
+        valorUnitario: 155.0,
+      },
+    ],
+  },
   {
     id: 'os-1006',
     numero: 'OS-1006',
@@ -246,7 +326,11 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     descricaoProblema:
       'Revisão programada de 45.000 km com troca de óleo, filtros e inspeção de freios.',
     status: 'Em Andamento',
-    dataAbertura: '2026-11-28',
+    dataAbertura: daysOffsetISO(-1),
+    dataPrevisaoEntrega: daysOffsetISO(0), // Entrega hoje
+    kmEntrada: 46800,
+    nivelCombustivel: '1/2',
+    observacoesEntrada: 'Lataria íntegra; estepe, macaco e triângulo conferidos.',
     servicos: [
       { id: 'srv-1', descricao: 'Mão de obra revisão 45.000 km', valor: 220.0 },
       { id: 'srv-2', descricao: 'Alinhamento e balanceamento 4 rodas', valor: 140.0 },
@@ -284,7 +368,11 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     descricaoProblema:
       'Ruído metálico nas rodas dianteiras ao frear e pedal levemente esponjoso.',
     status: 'Em Andamento',
-    dataAbertura: '2026-11-27',
+    dataAbertura: daysOffsetISO(-2),
+    dataPrevisaoEntrega: daysOffsetISO(1),
+    kmEntrada: 54100,
+    nivelCombustivel: '3/4',
+    observacoesEntrada: 'Pequeno risco superficial no para-choque dianteiro direito.',
     servicos: [
       { id: 'srv-3', descricao: 'Substituição de pastilhas dianteiras', valor: 180.0 },
       { id: 'srv-4', descricao: 'Sangria e troca do fluido de freio', valor: 110.0 },
@@ -315,7 +403,11 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     descricaoProblema:
       'Troca preventiva do kit de correia dentada aos 98.000 km e falha leve na partida a frio.',
     status: 'Aguardando Peça',
-    dataAbertura: '2026-11-25',
+    dataAbertura: daysOffsetISO(-4),
+    dataPrevisaoEntrega: daysOffsetISO(-1), // Atrasada
+    kmEntrada: 98500,
+    nivelCombustivel: '1/4',
+    observacoesEntrada: 'Sem avarias novas; cliente deixou chave reserva.',
     servicos: [
       { id: 'srv-5', descricao: 'Troca de kit correia dentada e sincronismo', valor: 380.0 },
       { id: 'srv-6', descricao: 'Diagnóstico computadorizado via scanner', valor: 90.0 },
@@ -346,7 +438,11 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     descricaoProblema:
       'Veículo sem carga na partida pela manhã; cliente relata luz de bateria piscando.',
     status: 'Aberta',
-    dataAbertura: '2026-11-29',
+    dataAbertura: daysOffsetISO(0),
+    dataPrevisaoEntrega: daysOffsetISO(1),
+    kmEntrada: 38900,
+    nivelCombustivel: 'Cheio',
+    observacoesEntrada: 'Veículo chegou via guincho; caçamba com caixa de ferramentas.',
     servicos: [
       { id: 'srv-7', descricao: 'Teste de alternador e sistema de carga', valor: 95.0 },
       { id: 'srv-8', descricao: 'Substituição de bateria e limpeza de bornes', valor: 65.0 },
@@ -370,9 +466,13 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     descricaoProblema:
       'Revisão completa de 80.000 km: troca de óleo, filtros, velas e fluido de freio.',
     status: 'Fechada',
-    dataAbertura: '2026-11-18',
-    dataFechamento: '2026-11-19',
+    dataAbertura: daysOffsetISO(-6),
+    dataPrevisaoEntrega: daysOffsetISO(-4),
+    dataFechamento: daysOffsetISO(-4),
     formaPagamento: 'Cartão de Crédito',
+    garantiaDias: 90,
+    kmEntrada: 84200,
+    nivelCombustivel: '1/2',
     servicos: [
       { id: 'srv-9', descricao: 'Revisão completa de 80.000 km', valor: 420.0 },
       { id: 'srv-10', descricao: 'Limpeza de corpo de borboleta e injeção', valor: 160.0 },
@@ -417,9 +517,13 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     descricaoProblema:
       'Troca de óleo de rotina e verificação de pastilhas dianteiras.',
     status: 'Fechada',
-    dataAbertura: '2026-11-10',
-    dataFechamento: '2026-11-10',
+    dataAbertura: daysOffsetISO(-1),
+    dataPrevisaoEntrega: daysOffsetISO(0),
+    dataFechamento: daysOffsetISO(0),
     formaPagamento: 'PIX',
+    garantiaDias: 90,
+    kmEntrada: 61400,
+    nivelCombustivel: '3/4',
     servicos: [
       { id: 'srv-11', descricao: 'Troca de óleo e filtros', valor: 120.0 },
       { id: 'srv-12', descricao: 'Troca de pastilhas de freio dianteiras', valor: 150.0 },
@@ -452,8 +556,42 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
 
 export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   {
+    id: 'fin-11',
+    data: daysOffsetISO(0),
+    dataVencimento: daysOffsetISO(2),
+    status: 'Pendente',
+    descricao: 'Boleto Fornecedor — Lote de filtros e correias (AutoPeças Ceará)',
+    tipo: 'Saida',
+    categoria: 'Compra de Peças',
+    formaPagamento: 'Boleto',
+    valor: 1380.0,
+  },
+  {
+    id: 'fin-10',
+    data: daysOffsetISO(-2),
+    dataVencimento: daysOffsetISO(5),
+    status: 'Pendente',
+    descricao: 'Faturamento Frota (30 dias) — Construtora Horizonte Ltda',
+    tipo: 'Entrada',
+    categoria: 'Ordem de Serviço',
+    formaPagamento: 'Boleto',
+    valor: 1850.0,
+  },
+  {
+    id: 'fin-7',
+    data: daysOffsetISO(0),
+    status: 'Pago',
+    descricao: 'Fechamento OS-1001 — Patrícia Oliveira Lima (HB20 Comfort 1.0)',
+    tipo: 'Entrada',
+    categoria: 'Ordem de Serviço',
+    formaPagamento: 'PIX',
+    valor: 729.0,
+    osNumero: 'OS-1001',
+  },
+  {
     id: 'fin-1',
-    data: '2026-11-26',
+    data: daysOffsetISO(-1),
+    status: 'Pago',
     descricao: 'Serviço avulso — Alinhamento e balanceamento (Fiat Argo)',
     tipo: 'Entrada',
     categoria: 'Serviços Avulsos',
@@ -462,7 +600,8 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   },
   {
     id: 'fin-2',
-    data: '2026-11-24',
+    data: daysOffsetISO(-2),
+    status: 'Pago',
     descricao: 'Reposição de estoque — Distribuidora AutoPeças Sul',
     tipo: 'Saida',
     categoria: 'Compra de Peças',
@@ -471,7 +610,8 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   },
   {
     id: 'fin-3',
-    data: '2026-11-22',
+    data: daysOffsetISO(-3),
+    status: 'Pago',
     descricao: 'Revisão e troca de embreagem — Cliente Balcão (VW Fox)',
     tipo: 'Entrada',
     categoria: 'Serviços Avulsos',
@@ -480,7 +620,8 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   },
   {
     id: 'fin-4',
-    data: '2026-11-19',
+    data: daysOffsetISO(-4),
+    status: 'Pago',
     descricao: 'Fechamento OS-1002 — Roberto Carlos Nogueira (Corolla XEi 2.0)',
     tipo: 'Entrada',
     categoria: 'Ordem de Serviço',
@@ -490,7 +631,8 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   },
   {
     id: 'fin-5',
-    data: '2026-11-15',
+    data: daysOffsetISO(-8),
+    status: 'Pago',
     descricao: 'Conta de Energia Elétrica — Galpão Oficina',
     tipo: 'Saida',
     categoria: 'Energia Elétrica',
@@ -499,7 +641,8 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   },
   {
     id: 'fin-6',
-    data: '2026-11-12',
+    data: daysOffsetISO(-10),
+    status: 'Pago',
     descricao: 'Diagnóstico de injeção e higienização A/C (Honda Civic)',
     tipo: 'Entrada',
     categoria: 'Serviços Avulsos',
@@ -507,18 +650,9 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
     valor: 520.0,
   },
   {
-    id: 'fin-7',
-    data: '2026-11-10',
-    descricao: 'Fechamento OS-1001 — Patrícia Oliveira Lima (HB20 Comfort 1.0)',
-    tipo: 'Entrada',
-    categoria: 'Ordem de Serviço',
-    formaPagamento: 'PIX',
-    valor: 729.0,
-    osNumero: 'OS-1001',
-  },
-  {
     id: 'fin-8',
-    data: '2026-11-05',
+    data: daysOffsetISO(-14),
+    status: 'Pago',
     descricao: 'Aluguel mensal do galpão comercial',
     tipo: 'Saida',
     categoria: 'Aluguel',
@@ -527,7 +661,8 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
   },
   {
     id: 'fin-9',
-    data: '2026-11-04',
+    data: daysOffsetISO(-16),
+    status: 'Pago',
     descricao: 'Manutenção preventiva frota local (3 veículos)',
     tipo: 'Entrada',
     categoria: 'Ordem de Serviço',
@@ -538,9 +673,9 @@ export const INITIAL_FINANCIAL_ENTRIES: FinancialEntry[] = [
 
 // Histórico dos 5 meses anteriores para compor o gráfico de 6 meses (o 6º mês é o mês atual dinâmico)
 export const HISTORICAL_CASHFLOW: MonthlyCashflow[] = [
-  { mes: 'Jun', entradas: 14200, saidas: 8900 },
-  { mes: 'Jul', entradas: 16800, saidas: 9400 },
-  { mes: 'Ago', entradas: 15400, saidas: 9100 },
-  { mes: 'Set', entradas: 18900, saidas: 10200 },
-  { mes: 'Out', entradas: 17650, saidas: 9850 },
+  { mes: monthsAgoLabel(5), entradas: 14200, saidas: 8900 },
+  { mes: monthsAgoLabel(4), entradas: 16800, saidas: 9400 },
+  { mes: monthsAgoLabel(3), entradas: 15400, saidas: 9100 },
+  { mes: monthsAgoLabel(2), entradas: 18900, saidas: 10200 },
+  { mes: monthsAgoLabel(1), entradas: 17650, saidas: 9850 },
 ];

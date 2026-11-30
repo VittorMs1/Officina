@@ -1,44 +1,57 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  Calendar,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardList,
   Clock,
   Edit3,
+  FileCheck2,
   FileText,
   Kanban,
   List,
-  PackageSearch,
+  MessageCircle,
   Plus,
   Search,
+  ThumbsUp,
+  Trash2,
   User,
   Wrench,
 } from 'lucide-react';
 import { Client, OSStatus, ServiceOrder } from '../types';
 import { MECHANICS } from '../data/mockData';
 import {
+  buildWhatsAppOSMessage,
   calculateOSBreakdown,
+  copyTextToClipboard,
   formatBRL,
   formatDateBR,
+  formatNumberBR,
+  getTodayISO,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface ServiceOrdersViewProps {
   serviceOrders: ServiceOrder[];
   clients: Client[];
   onOpenNewOS: () => void;
   onEditOS: (os: ServiceOrder) => void;
+  onDeleteOS: (osId: string) => void;
   onChangeStatus: (
     osId: string,
     newStatus: Exclude<OSStatus, 'Fechada'>
   ) => void;
   onRequestCloseOS: (os: ServiceOrder) => void;
   onOpenReceipt: (os: ServiceOrder) => void;
+  onCopiedWhatsApp: (osNumber: string, isBudget: boolean) => void;
 }
 
 const STATUS_FILTERS: Array<'Todas' | OSStatus> = [
   'Todas',
+  'Orçamento',
   'Aberta',
   'Em Andamento',
   'Aguardando Peça',
@@ -46,6 +59,7 @@ const STATUS_FILTERS: Array<'Todas' | OSStatus> = [
 ];
 
 const OPEN_STATUS_OPTIONS: Array<Exclude<OSStatus, 'Fechada'>> = [
+  'Orçamento',
   'Aberta',
   'Em Andamento',
   'Aguardando Peça',
@@ -56,6 +70,7 @@ const KANBAN_COLUMNS: Array<{
   title: string;
   headerBg: string;
 }> = [
+  { status: 'Orçamento', title: 'Orçamentos', headerBg: 'bg-violet-50/80' },
   { status: 'Aberta', title: 'Abertas', headerBg: 'bg-blue-50/70' },
   {
     status: 'Em Andamento',
@@ -75,9 +90,11 @@ export function ServiceOrdersView({
   clients,
   onOpenNewOS,
   onEditOS,
+  onDeleteOS,
   onChangeStatus,
   onRequestCloseOS,
   onOpenReceipt,
+  onCopiedWhatsApp,
 }: ServiceOrdersViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todas' | OSStatus>('Todas');
@@ -86,11 +103,30 @@ export function ServiceOrdersView({
   const [expandedOSIds, setExpandedOSIds] = useState<Record<string, boolean>>(
     {}
   );
+  const [deletingOS, setDeletingOS] = useState<ServiceOrder | null>(null);
+
+  const todayISO = getTodayISO();
 
   const getClientAndVehicle = (os: ServiceOrder) => {
     const client = clients.find((c) => c.id === os.clienteId);
     const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
     return { client, vehicle };
+  };
+
+  const getDeliveryState = (
+    os: ServiceOrder
+  ): 'atrasada' | 'hoje' | 'no-prazo' | null => {
+    if (os.status === 'Fechada' || !os.dataPrevisaoEntrega) return null;
+    if (os.dataPrevisaoEntrega < todayISO) return 'atrasada';
+    if (os.dataPrevisaoEntrega === todayISO) return 'hoje';
+    return 'no-prazo';
+  };
+
+  const handleQuickWhatsApp = async (os: ServiceOrder) => {
+    const { client } = getClientAndVehicle(os);
+    const message = buildWhatsAppOSMessage(os, client);
+    await copyTextToClipboard(message);
+    onCopiedWhatsApp(os.numero, os.status === 'Orçamento');
   };
 
   const toggleExpand = (osId: string) => {
@@ -100,15 +136,23 @@ export function ServiceOrdersView({
   // Summary metrics across all OS
   const metrics = useMemo(() => {
     const openList = serviceOrders.filter((os) => os.status !== 'Fechada');
+    const budgetList = serviceOrders.filter((os) => os.status === 'Orçamento');
     const inProgressCount = serviceOrders.filter(
       (os) => os.status === 'Em Andamento'
     ).length;
     const waitingPartsCount = serviceOrders.filter(
       (os) => os.status === 'Aguardando Peça'
     ).length;
+    const overdueCount = openList.filter(
+      (os) => os.dataPrevisaoEntrega && os.dataPrevisaoEntrega < todayISO
+    ).length;
     const closedList = serviceOrders.filter((os) => os.status === 'Fechada');
 
     const totalOpenValue = openList.reduce(
+      (sum, os) => sum + calculateOSBreakdown(os).totalGeral,
+      0
+    );
+    const totalBudgetValue = budgetList.reduce(
       (sum, os) => sum + calculateOSBreakdown(os).totalGeral,
       0
     );
@@ -119,13 +163,16 @@ export function ServiceOrdersView({
 
     return {
       openCount: openList.length,
+      budgetCount: budgetList.length,
       inProgressCount,
       waitingPartsCount,
+      overdueCount,
       closedCount: closedList.length,
       totalOpenValue,
+      totalBudgetValue,
       totalClosedValue,
     };
-  }, [serviceOrders]);
+  }, [serviceOrders, todayISO]);
 
   const filteredOrders = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -189,8 +236,48 @@ export function ServiceOrdersView({
               {formatBRL(metrics.totalOpenValue)}
             </span>
           </div>
+          <p className="text-[11px] text-slate-500 mt-1 flex items-center gap-1.5">
+            {metrics.overdueCount > 0 ? (
+              <span className="text-red-600 font-medium inline-flex items-center gap-1">
+                <AlertTriangle className="w-3 h-3" />
+                {metrics.overdueCount} com entrega atrasada
+              </span>
+            ) : (
+              'Todas dentro do prazo previsto'
+            )}
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setViewMode('lista');
+            setStatusFilter('Orçamento');
+          }}
+          className={`text-left bg-white border rounded-xl p-4 transition-colors ${
+            statusFilter === 'Orçamento' && viewMode === 'lista'
+              ? 'border-violet-400 ring-1 ring-violet-100'
+              : 'border-slate-200 hover:border-violet-300'
+          }`}
+        >
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-xs font-medium text-slate-600">
+              Orçamentos
+            </span>
+            <div className="w-8 h-8 rounded-lg bg-violet-50 text-violet-600 flex items-center justify-center">
+              <FileCheck2 className="w-4 h-4" />
+            </div>
+          </div>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-2xl font-bold font-display text-slate-900 tabular-nums">
+              {metrics.budgetCount}
+            </span>
+            <span className="text-xs font-mono font-semibold text-violet-700 tabular-nums">
+              {formatBRL(metrics.totalBudgetValue)}
+            </span>
+          </div>
           <p className="text-[11px] text-slate-500 mt-1">
-            Orçamentos e serviços em aberto
+            Aguardando aprovação do cliente
           </p>
         </button>
 
@@ -218,35 +305,9 @@ export function ServiceOrdersView({
             {metrics.inProgressCount}
           </div>
           <p className="text-[11px] text-slate-500 mt-1">
-            Veículos em execução no elevador
-          </p>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            setViewMode('lista');
-            setStatusFilter('Aguardando Peça');
-          }}
-          className={`text-left bg-white border rounded-xl p-4 transition-colors ${
-            statusFilter === 'Aguardando Peça' && viewMode === 'lista'
-              ? 'border-indigo-400 ring-1 ring-indigo-100'
-              : 'border-slate-200 hover:border-indigo-300'
-          }`}
-        >
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-medium text-slate-600">
-              Aguardando Peça
-            </span>
-            <div className="w-8 h-8 rounded-lg bg-indigo-50 text-indigo-600 flex items-center justify-center">
-              <PackageSearch className="w-4 h-4" />
-            </div>
-          </div>
-          <div className="text-2xl font-bold font-display text-slate-900 tabular-nums">
-            {metrics.waitingPartsCount}
-          </div>
-          <p className="text-[11px] text-slate-500 mt-1">
-            Aguardando chegada ou aprovação
+            {metrics.waitingPartsCount > 0
+              ? `+ ${metrics.waitingPartsCount} aguardando peça`
+              : 'Veículos em execução no elevador'}
           </p>
         </button>
 
@@ -399,7 +460,7 @@ export function ServiceOrdersView({
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70 text-xs font-medium text-slate-500">
-                    <th className="py-3.5 px-5">OS / Mecânico</th>
+                    <th className="py-3.5 px-5">OS / Prazo</th>
                     <th className="py-3.5 px-3">Cliente e Veículo</th>
                     <th className="py-3.5 px-3">Serviço / Itens</th>
                     <th className="py-3.5 px-3">Status</th>
@@ -410,14 +471,22 @@ export function ServiceOrdersView({
                 <tbody className="divide-y divide-slate-100 text-sm">
                   {filteredOrders.map((os) => {
                     const { client, vehicle } = getClientAndVehicle(os);
-                    const { totalServicos, totalPecas, totalGeral } =
+                    const { totalServicos, totalPecas, desconto, totalGeral } =
                       calculateOSBreakdown(os);
                     const isClosed = os.status === 'Fechada';
+                    const isBudget = os.status === 'Orçamento';
                     const isExpanded = Boolean(expandedOSIds[os.id]);
+                    const deliveryState = getDeliveryState(os);
 
                     return (
                       <React.Fragment key={os.id}>
-                        <tr className="hover:bg-slate-50/80 transition-colors align-middle">
+                        <tr
+                          className={`transition-colors align-middle ${
+                            deliveryState === 'atrasada'
+                              ? 'bg-red-50/30 hover:bg-red-50/60'
+                              : 'hover:bg-slate-50/80'
+                          }`}
+                        >
                           <td className="py-3.5 px-5 whitespace-nowrap">
                             <div className="font-mono font-semibold text-slate-900 tabular-nums">
                               {os.numero}
@@ -428,6 +497,24 @@ export function ServiceOrdersView({
                               </span>{' '}
                               · {os.mecanico.split(' ')[0]}
                             </div>
+                            {deliveryState === 'atrasada' && (
+                              <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                <AlertTriangle className="w-3 h-3" />
+                                Atrasada ({formatDateBR(os.dataPrevisaoEntrega!).slice(0, 5)})
+                              </div>
+                            )}
+                            {deliveryState === 'hoje' && (
+                              <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                <Calendar className="w-3 h-3" />
+                                Entrega Hoje
+                              </div>
+                            )}
+                            {deliveryState === 'no-prazo' && (
+                              <div className="mt-1 text-[11px] text-slate-500 font-mono tabular-nums inline-flex items-center gap-1">
+                                <Calendar className="w-3 h-3 text-slate-400" />
+                                Prev.: {formatDateBR(os.dataPrevisaoEntrega!).slice(0, 5)}
+                              </div>
+                            )}
                           </td>
 
                           <td className="py-3.5 px-3 min-w-[200px]">
@@ -513,10 +600,29 @@ export function ServiceOrdersView({
                               M.O {formatBRL(totalServicos)} · Peças{' '}
                               {formatBRL(totalPecas)}
                             </div>
+                            {desconto > 0 && (
+                              <div className="text-[11px] font-mono text-red-600 tabular-nums">
+                                Desc.: -{formatBRL(desconto)}
+                              </div>
+                            )}
                           </td>
 
                           <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleQuickWhatsApp(os)}
+                                className="p-1.5 text-emerald-600 hover:bg-emerald-50 rounded-lg transition-colors"
+                                title={
+                                  isBudget
+                                    ? 'Copiar orçamento para enviar no WhatsApp'
+                                    : 'Copiar resumo para WhatsApp'
+                                }
+                                aria-label={`Copiar ${os.numero} para WhatsApp`}
+                              >
+                                <MessageCircle className="w-4 h-4" />
+                              </button>
+
                               {!isClosed && (
                                 <button
                                   type="button"
@@ -538,7 +644,18 @@ export function ServiceOrdersView({
                                 Recibo
                               </button>
 
-                              {!isClosed && (
+                              {isBudget && (
+                                <button
+                                  type="button"
+                                  onClick={() => onChangeStatus(os.id, 'Aberta')}
+                                  className="px-3 py-1.5 text-xs font-medium text-white bg-violet-600 rounded-lg hover:bg-violet-700 transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                                >
+                                  <ThumbsUp className="w-3.5 h-3.5" />
+                                  Aprovar
+                                </button>
+                              )}
+
+                              {!isClosed && !isBudget && (
                                 <button
                                   type="button"
                                   onClick={() => onRequestCloseOS(os)}
@@ -548,6 +665,18 @@ export function ServiceOrdersView({
                                   Fechar OS
                                 </button>
                               )}
+
+                              {!isClosed && (
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingOS(os)}
+                                  className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                  title="Cancelar/Excluir OS"
+                                  aria-label={`Excluir ${os.numero}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
                             </div>
                           </td>
                         </tr>
@@ -555,7 +684,33 @@ export function ServiceOrdersView({
                         {/* Expandable inline breakdown row */}
                         {isExpanded && (
                           <tr className="bg-slate-50/70">
-                            <td colSpan={6} className="px-6 py-4">
+                            <td colSpan={6} className="px-6 py-4 space-y-4">
+                              {(os.kmEntrada !== undefined ||
+                                os.nivelCombustivel ||
+                                os.observacoesEntrada) && (
+                                <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-xs text-slate-600 pb-3 border-b border-slate-200/80">
+                                  <span className="font-semibold text-slate-800">
+                                    Checklist de Entrada:
+                                  </span>
+                                  {os.kmEntrada !== undefined && (
+                                    <span className="font-mono tabular-nums">
+                                      KM: {formatNumberBR(os.kmEntrada)} km
+                                    </span>
+                                  )}
+                                  {os.nivelCombustivel && (
+                                    <span>
+                                      Combustível:{' '}
+                                      <strong className="text-slate-800">
+                                        {os.nivelCombustivel}
+                                      </strong>
+                                    </span>
+                                  )}
+                                  {os.observacoesEntrada && (
+                                    <span>Obs.: {os.observacoesEntrada}</span>
+                                  )}
+                                </div>
+                              )}
+
                               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs">
                                 <div>
                                   <h4 className="font-semibold text-slate-700 mb-2">
@@ -620,166 +775,213 @@ export function ServiceOrdersView({
           )}
         </div>
       ) : (
-        /* QUADRO (KANBAN) VIEW */
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 items-start">
-          {KANBAN_COLUMNS.map((col) => {
-            const colOrders = filteredOrders.filter(
-              (os) => os.status === col.status
-            );
-            const colTotal = colOrders.reduce(
-              (sum, os) => sum + calculateOSBreakdown(os).totalGeral,
-              0
-            );
+        /* QUADRO (KANBAN) VIEW — 5 Stages */
+        <div className="overflow-x-auto pb-2">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-4 items-start min-w-[1040px] xl:min-w-0">
+            {KANBAN_COLUMNS.map((col) => {
+              const colOrders = filteredOrders.filter(
+                (os) => os.status === col.status
+              );
+              const colTotal = colOrders.reduce(
+                (sum, os) => sum + calculateOSBreakdown(os).totalGeral,
+                0
+              );
 
-            return (
-              <div
-                key={col.status}
-                className="bg-slate-100/70 border border-slate-200 rounded-xl overflow-hidden flex flex-col"
-              >
+              return (
                 <div
-                  className={`px-4 py-3 border-b border-slate-200 flex items-center justify-between gap-2 ${col.headerBg}`}
+                  key={col.status}
+                  className="bg-slate-100/70 border border-slate-200 rounded-xl overflow-hidden flex flex-col"
                 >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-semibold text-slate-900">
-                      {col.title}
-                    </span>
-                    <span className="text-[11px] font-mono font-semibold text-slate-600 bg-white/80 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums">
-                      {colOrders.length}
+                  <div
+                    className={`px-3.5 py-3 border-b border-slate-200 flex items-center justify-between gap-2 ${col.headerBg}`}
+                  >
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-xs font-semibold text-slate-900 truncate">
+                        {col.title}
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-slate-600 bg-white/80 border border-slate-200 px-1.5 py-0.5 rounded tabular-nums shrink-0">
+                        {colOrders.length}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-mono font-semibold text-slate-600 tabular-nums shrink-0">
+                      {formatBRL(colTotal)}
                     </span>
                   </div>
-                  <span className="text-[11px] font-mono font-semibold text-slate-600 tabular-nums">
-                    {formatBRL(colTotal)}
-                  </span>
-                </div>
 
-                <div className="p-3 space-y-3">
-                  {colOrders.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-slate-400">
-                      Nenhuma OS neste estágio
-                    </div>
-                  ) : (
-                    colOrders.map((os) => {
-                      const { client, vehicle } = getClientAndVehicle(os);
-                      const { totalGeral } = calculateOSBreakdown(os);
-                      const isClosed = os.status === 'Fechada';
+                  <div className="p-2.5 space-y-2.5">
+                    {colOrders.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-400">
+                        Nenhuma OS neste estágio
+                      </div>
+                    ) : (
+                      colOrders.map((os) => {
+                        const { client, vehicle } = getClientAndVehicle(os);
+                        const { totalGeral } = calculateOSBreakdown(os);
+                        const isClosed = os.status === 'Fechada';
+                        const isBudget = os.status === 'Orçamento';
+                        const deliveryState = getDeliveryState(os);
 
-                      return (
-                        <div
-                          key={os.id}
-                          className="bg-white border border-slate-200 rounded-lg p-3.5 space-y-3"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div>
-                              <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
-                                {os.numero}
-                              </span>
-                              <span className="text-[11px] text-slate-400 font-mono tabular-nums ml-2">
-                                {formatDateBR(os.dataAbertura)}
-                              </span>
+                        return (
+                          <div
+                            key={os.id}
+                            className={`bg-white border rounded-lg p-3 space-y-2.5 ${
+                              deliveryState === 'atrasada'
+                                ? 'border-red-300'
+                                : 'border-slate-200'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <span className="font-mono text-xs font-bold text-slate-900 tabular-nums">
+                                  {os.numero}
+                                </span>
+                                <span className="text-[11px] text-slate-400 font-mono tabular-nums ml-1.5">
+                                  {formatDateBR(os.dataAbertura).slice(0, 5)}
+                                </span>
+                              </div>
+                              {vehicle && (
+                                <span className="font-mono text-[10px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shrink-0">
+                                  {vehicle.placa}
+                                </span>
+                              )}
                             </div>
-                            {vehicle && (
-                              <span className="font-mono text-[11px] font-semibold text-slate-700 bg-slate-100 border border-slate-200 px-1.5 py-0.5 rounded shrink-0">
-                                {vehicle.placa}
-                              </span>
+
+                            {deliveryState === 'atrasada' && (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                <AlertTriangle className="w-3 h-3" />
+                                Atrasada ({formatDateBR(os.dataPrevisaoEntrega!).slice(0, 5)})
+                              </div>
                             )}
-                          </div>
+                            {deliveryState === 'hoje' && (
+                              <div className="inline-flex items-center gap-1 text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                <Calendar className="w-3 h-3" />
+                                Entrega Hoje
+                              </div>
+                            )}
 
-                          <div>
-                            <div className="text-sm font-semibold text-slate-900 leading-snug">
-                              {vehicle
-                                ? `${vehicle.marca} ${vehicle.modelo}`
-                                : 'Veículo'}
+                            <div>
+                              <div className="text-sm font-semibold text-slate-900 leading-snug">
+                                {vehicle
+                                  ? `${vehicle.marca} ${vehicle.modelo}`
+                                  : 'Veículo'}
+                              </div>
+                              <div className="text-xs text-slate-500 mt-0.5 truncate">
+                                {client?.nome} · {os.mecanico.split(' ')[0]}
+                              </div>
+                              <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">
+                                {os.descricaoProblema}
+                              </p>
                             </div>
-                            <div className="text-xs text-slate-500 mt-0.5 truncate">
-                              {client?.nome} · {os.mecanico.split(' ')[0]}
+
+                            <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                              <span className="text-[11px] text-slate-500">
+                                {os.servicos.length} serv. · {os.pecas.length}{' '}
+                                pç
+                              </span>
+                              <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
+                                {formatBRL(totalGeral)}
+                              </span>
                             </div>
-                            <p className="text-xs text-slate-600 mt-2 line-clamp-2">
-                              {os.descricaoProblema}
-                            </p>
-                          </div>
 
-                          <div className="flex items-center justify-between pt-2 border-t border-slate-100">
-                            <span className="text-xs text-slate-500">
-                              {os.servicos.length} serv. · {os.pecas.length}{' '}
-                              peça(s)
-                            </span>
-                            <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                              {formatBRL(totalGeral)}
-                            </span>
-                          </div>
-
-                          {!isClosed ? (
-                            <div className="space-y-2 pt-1">
-                              <select
-                                aria-label={`Mover status da ${os.numero}`}
-                                value={os.status}
-                                onChange={(e) =>
-                                  onChangeStatus(
-                                    os.id,
-                                    e.target.value as Exclude<
-                                      OSStatus,
-                                      'Fechada'
-                                    >
-                                  )
-                                }
-                                className="w-full text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5 focus:outline-none focus:border-blue-600"
-                              >
-                                {OPEN_STATUS_OPTIONS.map((opt) => (
-                                  <option key={opt} value={opt}>
-                                    Status: {opt}
-                                  </option>
-                                ))}
-                              </select>
-
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => onEditOS(os)}
-                                  className="flex-1 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
+                            {!isClosed ? (
+                              <div className="space-y-2 pt-1">
+                                <select
+                                  aria-label={`Mover status da ${os.numero}`}
+                                  value={os.status}
+                                  onChange={(e) =>
+                                    onChangeStatus(
+                                      os.id,
+                                      e.target.value as Exclude<
+                                        OSStatus,
+                                        'Fechada'
+                                      >
+                                    )
+                                  }
+                                  className="w-full text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-md px-2 py-1.5 focus:outline-none focus:border-blue-600"
                                 >
-                                  Editar
-                                </button>
+                                  {OPEN_STATUS_OPTIONS.map((opt) => (
+                                    <option key={opt} value={opt}>
+                                      Status: {opt}
+                                    </option>
+                                  ))}
+                                </select>
+
+                                <div className="flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleQuickWhatsApp(os)}
+                                    className="p-1.5 text-emerald-600 bg-emerald-50 border border-emerald-200 rounded-md hover:bg-emerald-100 transition-colors"
+                                    title="Copiar para WhatsApp"
+                                  >
+                                    <MessageCircle className="w-3.5 h-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onEditOS(os)}
+                                    className="px-2 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
+                                  >
+                                    Editar
+                                  </button>
+                                  {isBudget ? (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        onChangeStatus(os.id, 'Aberta')
+                                      }
+                                      className="flex-1 py-1.5 text-xs font-medium text-white bg-violet-600 rounded-md hover:bg-violet-700 transition-colors"
+                                    >
+                                      Aprovar
+                                    </button>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => onRequestCloseOS(os)}
+                                      className="flex-1 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
+                                    >
+                                      Fechar
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="flex items-center justify-between pt-1 gap-2">
+                                <span className="text-[11px] text-emerald-700 font-medium truncate">
+                                  {os.formaPagamento}
+                                </span>
                                 <button
                                   type="button"
                                   onClick={() => onOpenReceipt(os)}
-                                  className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 transition-colors"
-                                  title="Ver recibo"
+                                  className="px-2 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 shrink-0"
                                 >
                                   <FileText className="w-3.5 h-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onRequestCloseOS(os)}
-                                  className="flex-1 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-md hover:bg-blue-700 transition-colors"
-                                >
-                                  Fechar
+                                  Recibo
                                 </button>
                               </div>
-                            </div>
-                          ) : (
-                            <div className="flex items-center justify-between pt-1 gap-2">
-                              <span className="text-[11px] text-emerald-700 font-medium truncate">
-                                {os.formaPagamento}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => onOpenReceipt(os)}
-                                className="px-2.5 py-1 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 shrink-0"
-                              >
-                                <FileText className="w-3.5 h-3.5" />
-                                Recibo
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      );
-                    })
-                  )}
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
+      )}
+
+      {/* Safe Delete Confirm Dialog */}
+      {deletingOS && (
+        <ConfirmDialog
+          title={`Excluir ${deletingOS.numero}?`}
+          description={`Tem certeza que deseja cancelar e remover a Ordem de Serviço ${deletingOS.numero}? Como ela ainda não foi fechada, nenhum valor financeiro ou estoque será alterado.`}
+          confirmLabel="Excluir OS"
+          onCancel={() => setDeletingOS(null)}
+          onConfirm={() => {
+            onDeleteOS(deletingOS.id);
+            setDeletingOS(null);
+          }}
+        />
       )}
     </div>
   );

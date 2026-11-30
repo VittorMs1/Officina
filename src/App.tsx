@@ -1,24 +1,28 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   CheckCircle2,
   ClipboardList,
   DollarSign,
   Info,
   LayoutDashboard,
+  LogOut,
   Menu,
   Package,
   Plus,
+  RotateCcw,
   Users,
   Wrench,
   X,
 } from 'lucide-react';
 import {
+  AuthUser,
   Client,
   FinancialEntry,
   ModuleId,
   OSStatus,
   Part,
   PaymentMethod,
+  RestockPayload,
   ServiceOrder,
   ToastMessage,
   Vehicle,
@@ -35,6 +39,7 @@ import {
   formatBRL,
   getTodayISO,
 } from './utils/format';
+import { LoginView } from './components/LoginView';
 import { DashboardView } from './components/DashboardView';
 import { ServiceOrdersView } from './components/ServiceOrdersView';
 import { ClientsView } from './components/ClientsView';
@@ -45,6 +50,7 @@ import {
   NewOSModal,
   ReceiptModal,
 } from './components/OSModals';
+import { ConfirmDialog } from './components/ConfirmDialog';
 
 interface NavItem {
   id: ModuleId;
@@ -77,34 +83,106 @@ const NAV_ITEMS: NavItem[] = [
     icon: DollarSign,
   },
   {
-    id: 'dashboard',
-    label: 'Dashboard',
-    title: 'Visão Geral',
-    ctaLabel: 'Nova OS',
-    icon: LayoutDashboard,
-  },
-  {
     id: 'clientes',
     label: 'Clientes e Veículos',
     title: 'Clientes e Veículos',
     ctaLabel: 'Novo Cliente',
     icon: Users,
   },
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    title: 'Visão Geral',
+    ctaLabel: 'Nova OS',
+    icon: LayoutDashboard,
+  },
 ];
 
+const STORAGE_KEYS = {
+  auth: 'mvs_auth_session_v1',
+  clients: 'mvs_data_clients_v2',
+  parts: 'mvs_data_parts_v2',
+  orders: 'mvs_data_orders_v2',
+  finance: 'mvs_data_finance_v2',
+  commission: 'mvs_pref_commission_v2',
+};
+
+function readStorage<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeStorage<T>(key: string, value: T) {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export default function App() {
+  // Local operator auth session
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() =>
+    readStorage<AuthUser | null>(STORAGE_KEYS.auth, null)
+  );
+
   const [activeModule, setActiveModule] = useState<ModuleId>('ordens');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // In-memory application state
-  const [clients, setClients] = useState<Client[]>(INITIAL_CLIENTS);
-  const [parts, setParts] = useState<Part[]>(INITIAL_PARTS);
-  const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>(
-    INITIAL_SERVICE_ORDERS
+  // Persisted application state (auto-saved in localStorage)
+  const [clients, setClients] = useState<Client[]>(() =>
+    readStorage<Client[]>(STORAGE_KEYS.clients, INITIAL_CLIENTS)
+  );
+  const [parts, setParts] = useState<Part[]>(() =>
+    readStorage<Part[]>(STORAGE_KEYS.parts, INITIAL_PARTS)
+  );
+  const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>(() =>
+    readStorage<ServiceOrder[]>(STORAGE_KEYS.orders, INITIAL_SERVICE_ORDERS)
   );
   const [financialEntries, setFinancialEntries] = useState<FinancialEntry[]>(
-    INITIAL_FINANCIAL_ENTRIES
+    () =>
+      readStorage<FinancialEntry[]>(
+        STORAGE_KEYS.finance,
+        INITIAL_FINANCIAL_ENTRIES
+      )
   );
+  const [commissionRate, setCommissionRate] = useState<number>(() =>
+    readStorage<number>(STORAGE_KEYS.commission, 15)
+  );
+
+  // Persist changes automatically
+  useEffect(() => {
+    if (authUser) {
+      writeStorage(STORAGE_KEYS.auth, authUser);
+    } else {
+      window.localStorage.removeItem(STORAGE_KEYS.auth);
+    }
+  }, [authUser]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.clients, clients);
+  }, [clients]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.parts, parts);
+  }, [parts]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.orders, serviceOrders);
+  }, [serviceOrders]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.finance, financialEntries);
+  }, [financialEntries]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.commission, commissionRate);
+  }, [commissionRate]);
 
   // Global OS & module creation modals
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
@@ -114,6 +192,7 @@ export default function App() {
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
   const [isNewPartOpen, setIsNewPartOpen] = useState(false);
   const [isNewFinanceOpen, setIsNewFinanceOpen] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   // Toast feedback
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -134,7 +213,7 @@ export default function App() {
     setToasts((prev) => prev.filter((t) => t.id !== id));
   };
 
-  // Next sequential OS number (e.g. OS-1007)
+  // Next sequential OS number (e.g. OS-1008)
   const nextOSNumber = useMemo(() => {
     const maxNum = serviceOrders.reduce((max, os) => {
       const parsed = parseInt(os.numero.replace(/\D/g, ''), 10);
@@ -153,7 +232,45 @@ export default function App() {
     [parts]
   );
 
+  const pendingBillsCount = useMemo(
+    () => financialEntries.filter((e) => e.status === 'Pendente').length,
+    [financialEntries]
+  );
+
+  /* ------------------------------- AUTH GATE --------------------------------- */
+
+  if (!authUser) {
+    return (
+      <LoginView
+        onLoginSuccess={(user) => {
+          setAuthUser(user);
+          setActiveModule('ordens');
+        }}
+      />
+    );
+  }
+
   /* -------------------------- SERVICE ORDER HANDLERS ------------------------- */
+
+  const syncVehicleKm = (
+    clientId: string,
+    vehicleId: string,
+    kmEntrada?: number
+  ) => {
+    if (kmEntrada === undefined || kmEntrada < 0) return;
+    setClients((prev) =>
+      prev.map((c) =>
+        c.id !== clientId
+          ? c
+          : {
+              ...c,
+              veiculos: c.veiculos.map((v) =>
+                v.id === vehicleId ? { ...v, kmAtual: kmEntrada } : v
+              ),
+            }
+      )
+    );
+  };
 
   const handleCreateOS = (newOSData: Omit<ServiceOrder, 'id'>) => {
     const created: ServiceOrder = {
@@ -161,10 +278,13 @@ export default function App() {
       id: `os-${Date.now()}`,
     };
     setServiceOrders((prev) => [created, ...prev]);
+    syncVehicleKm(created.clienteId, created.veiculoId, created.kmEntrada);
     setIsNewOSOpen(false);
     const { totalGeral } = calculateOSBreakdown(created);
     pushToast(
-      `${created.numero} aberta com sucesso`,
+      created.status === 'Orçamento'
+        ? `Orçamento ${created.numero} salvo`
+        : `${created.numero} aberta com sucesso`,
       `Valor estimado: ${formatBRL(totalGeral)}.`,
       'success'
     );
@@ -174,11 +294,23 @@ export default function App() {
     setServiceOrders((prev) =>
       prev.map((os) => (os.id === osId ? { ...updated, id: osId } : os))
     );
+    syncVehicleKm(updated.clienteId, updated.veiculoId, updated.kmEntrada);
     setEditingOS(null);
     const { totalGeral } = calculateOSBreakdown(updated);
     pushToast(
       `${updated.numero} atualizada`,
       `Novo total estimado: ${formatBRL(totalGeral)}.`,
+      'info'
+    );
+  };
+
+  const handleDeleteOS = (osId: string) => {
+    const target = serviceOrders.find((os) => os.id === osId);
+    if (!target || target.status === 'Fechada') return;
+    setServiceOrders((prev) => prev.filter((os) => os.id !== osId));
+    pushToast(
+      `${target.numero} removida`,
+      'Ordem de Serviço excluída da lista.',
       'info'
     );
   };
@@ -193,22 +325,35 @@ export default function App() {
       prev.map((os) => (os.id === osId ? { ...os, status: newStatus } : os))
     );
     pushToast(
-      `${target.numero} atualizada`,
+      target.status === 'Orçamento' && newStatus === 'Aberta'
+        ? `${target.numero} aprovada`
+        : `${target.numero} atualizada`,
       `Status alterado para "${newStatus}".`,
-      'info'
+      target.status === 'Orçamento' && newStatus === 'Aberta'
+        ? 'success'
+        : 'info'
     );
   };
 
-  const handleConfirmCloseOS = (osId: string, paymentMethod: PaymentMethod) => {
+  const handleConfirmCloseOS = (
+    osId: string,
+    paymentMethod: PaymentMethod,
+    desconto: number,
+    garantiaDias: number
+  ) => {
     const targetOS = serviceOrders.find((os) => os.id === osId);
     if (!targetOS || targetOS.status === 'Fechada') return;
 
     const client = clients.find((c) => c.id === targetOS.clienteId);
     const vehicle = client?.veiculos.find((v) => v.id === targetOS.veiculoId);
-    const { totalGeral } = calculateOSBreakdown(targetOS);
+    const { totalGeral } = calculateOSBreakdown({
+      servicos: targetOS.servicos,
+      pecas: targetOS.pecas,
+      desconto,
+    });
     const today = getTodayISO();
 
-    // 1. Update OS status to Fechada
+    // 1. Update OS status to Fechada with discount & warranty
     setServiceOrders((prev) =>
       prev.map((os) =>
         os.id === osId
@@ -217,6 +362,8 @@ export default function App() {
               status: 'Fechada',
               dataFechamento: today,
               formaPagamento: paymentMethod,
+              desconto: desconto > 0 ? desconto : undefined,
+              garantiaDias,
             }
           : os
       )
@@ -236,10 +383,11 @@ export default function App() {
       );
     }
 
-    // 3. Automatically record Income entry in Finance
+    // 3. Automatically record settled Net Income entry in Finance
     const newFinancialEntry: FinancialEntry = {
       id: `fin-${Date.now()}`,
       data: today,
+      status: 'Pago',
       descricao: `Fechamento ${targetOS.numero} — ${
         client?.nome ?? 'Cliente'
       }${vehicle ? ` (${vehicle.modelo})` : ''}`,
@@ -261,7 +409,7 @@ export default function App() {
       `${targetOS.numero} fechada (${paymentMethod})`,
       `${formatBRL(totalGeral)} lançado no Financeiro${
         totalPartsQty > 0
-          ? ` e ${totalPartsQty} peça(s) baixada(s) do Estoque.`
+          ? ` e ${totalPartsQty} item(ns) baixado(s) do Estoque.`
           : '.'
       }`,
       'success'
@@ -270,7 +418,7 @@ export default function App() {
 
   /* ----------------------------- CLIENT HANDLERS ----------------------------- */
 
-  const handleAddClient = (newClientData: Omit<Client, 'id'>) => {
+  const handleAddClient = (newClientData: Omit<Client, 'id'>): Client => {
     const created: Client = {
       ...newClientData,
       id: `cli-${Date.now()}`,
@@ -281,6 +429,7 @@ export default function App() {
       `${created.nome} e veículo ${created.veiculos[0]?.placa ?? ''} salvos.`,
       'success'
     );
+    return created;
   };
 
   const handleUpdateClient = (
@@ -300,7 +449,7 @@ export default function App() {
   const handleAddVehicle = (
     clientId: string,
     vehicleData: Omit<Vehicle, 'id'>
-  ) => {
+  ): Vehicle => {
     const newVehicle: Vehicle = {
       ...vehicleData,
       id: `vei-${Date.now()}`,
@@ -316,6 +465,46 @@ export default function App() {
       'Veículo vinculado',
       `${newVehicle.marca} ${newVehicle.modelo} (${newVehicle.placa}) adicionado.`,
       'success'
+    );
+    return newVehicle;
+  };
+
+  const handleUpdateVehicle = (
+    clientId: string,
+    vehicleId: string,
+    updated: Omit<Vehicle, 'id'>
+  ) => {
+    setClients((prev) =>
+      prev.map((c) =>
+        c.id !== clientId
+          ? c
+          : {
+              ...c,
+              veiculos: c.veiculos.map((v) =>
+                v.id === vehicleId ? { ...updated, id: vehicleId } : v
+              ),
+            }
+      )
+    );
+    pushToast(
+      'Veículo atualizado',
+      `${updated.marca} ${updated.modelo} (${updated.placa}) salvo.`,
+      'info'
+    );
+  };
+
+  const handleDeleteVehicle = (clientId: string, vehicleId: string) => {
+    setClients((prev) =>
+      prev.map((c) =>
+        c.id !== clientId
+          ? c
+          : { ...c, veiculos: c.veiculos.filter((v) => v.id !== vehicleId) }
+      )
+    );
+    pushToast(
+      'Veículo removido',
+      'Veículo desvinculado do cadastro do cliente.',
+      'info'
     );
   };
 
@@ -355,6 +544,58 @@ export default function App() {
     );
   };
 
+  const handleRestockPart = (payload: RestockPayload) => {
+    const target = parts.find((p) => p.id === payload.partId);
+    if (!target) return;
+
+    setParts((prev) =>
+      prev.map((p) =>
+        p.id === payload.partId
+          ? {
+              ...p,
+              quantidade: p.quantidade + payload.quantidadeAdicional,
+              precoCusto: payload.custoUnitario,
+            }
+          : p
+      )
+    );
+
+    const totalCompra = payload.quantidadeAdicional * payload.custoUnitario;
+
+    if (payload.lancarNoFinanceiro && totalCompra > 0) {
+      const expenseEntry: FinancialEntry = {
+        id: `fin-${Date.now()}`,
+        data: getTodayISO(),
+        status: 'Pago',
+        descricao: `Reposição de estoque: ${payload.quantidadeAdicional}x ${target.nome} (${payload.fornecedor})`,
+        tipo: 'Saida',
+        categoria: 'Compra de Peças',
+        formaPagamento: payload.formaPagamento,
+        valor: totalCompra,
+      };
+      setFinancialEntries((prev) => [expenseEntry, ...prev]);
+    }
+
+    pushToast(
+      `Estoque reposto (+${payload.quantidadeAdicional} un.)`,
+      payload.lancarNoFinanceiro && totalCompra > 0
+        ? `${target.nome} atualizado e saída de ${formatBRL(totalCompra)} lançada no Financeiro.`
+        : `${target.nome} agora tem ${target.quantidade + payload.quantidadeAdicional} un. em estoque.`,
+      'success'
+    );
+  };
+
+  const handleDeletePart = (partId: string) => {
+    const target = parts.find((p) => p.id === partId);
+    if (!target) return;
+    setParts((prev) => prev.filter((p) => p.id !== partId));
+    pushToast(
+      'Item removido do estoque',
+      `${target.codigo} — ${target.nome} excluído.`,
+      'info'
+    );
+  };
+
   /* ---------------------------- FINANCE HANDLERS ----------------------------- */
 
   const handleAddFinanceEntry = (entryData: Omit<FinancialEntry, 'id'>) => {
@@ -364,9 +605,54 @@ export default function App() {
     };
     setFinancialEntries((prev) => [created, ...prev]);
     pushToast(
-      `${created.tipo === 'Entrada' ? 'Entrada' : 'Saída'} registrada`,
+      created.status === 'Pendente'
+        ? 'Conta agendada'
+        : `${created.tipo === 'Entrada' ? 'Entrada' : 'Saída'} registrada`,
       `${created.descricao} — ${formatBRL(created.valor)}.`,
       'success'
+    );
+  };
+
+  const handleSettleFinanceEntry = (entryId: string) => {
+    const target = financialEntries.find((e) => e.id === entryId);
+    if (!target || target.status === 'Pago') return;
+    const today = getTodayISO();
+    setFinancialEntries((prev) =>
+      prev.map((e) =>
+        e.id === entryId ? { ...e, status: 'Pago', data: today } : e
+      )
+    );
+    pushToast(
+      target.tipo === 'Entrada'
+        ? 'Recebimento confirmado'
+        : 'Pagamento confirmado',
+      `${target.descricao} (${formatBRL(target.valor)}) baixado no caixa de hoje.`,
+      'success'
+    );
+  };
+
+  const handleDeleteFinanceEntry = (entryId: string) => {
+    const target = financialEntries.find((e) => e.id === entryId);
+    if (!target) return;
+    setFinancialEntries((prev) => prev.filter((e) => e.id !== entryId));
+    pushToast(
+      'Lançamento excluído',
+      `${target.descricao} removido do extrato.`,
+      'info'
+    );
+  };
+
+  const handleResetDemoData = () => {
+    setClients(INITIAL_CLIENTS);
+    setParts(INITIAL_PARTS);
+    setServiceOrders(INITIAL_SERVICE_ORDERS);
+    setFinancialEntries(INITIAL_FINANCIAL_ENTRIES);
+    setCommissionRate(15);
+    setConfirmResetOpen(false);
+    pushToast(
+      'Dados iniciais restaurados',
+      'Todos os módulos voltaram aos registros de exemplo.',
+      'info'
     );
   };
 
@@ -424,7 +710,9 @@ export default function App() {
               ? openOrdersCount
               : item.id === 'estoque'
                 ? lowStockCount
-                : 0;
+                : item.id === 'financeiro'
+                  ? pendingBillsCount
+                  : 0;
 
           return (
             <button
@@ -453,7 +741,9 @@ export default function App() {
                       ? 'bg-blue-700 text-white'
                       : item.id === 'estoque'
                         ? 'bg-red-500/20 text-red-300'
-                        : 'bg-slate-800 text-slate-300'
+                        : item.id === 'financeiro'
+                          ? 'bg-amber-500/20 text-amber-300'
+                          : 'bg-slate-800 text-slate-300'
                   }`}
                 >
                   {badgeCount}
@@ -464,12 +754,36 @@ export default function App() {
         })}
       </nav>
 
-      {/* Quiet Workshop Info Footer */}
-      <div className="px-5 py-4 border-t border-slate-800 text-xs text-slate-400">
-        <div className="font-medium text-slate-200 truncate">
-          MVS Soluções Automotivas
+      {/* Logged-in Operator Footer */}
+      <div className="px-4 py-3.5 border-t border-slate-800 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="text-xs font-semibold text-slate-100 truncate">
+              {authUser.nome}
+            </div>
+            <div className="text-[11px] text-slate-400 truncate">
+              {authUser.cargo}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAuthUser(null)}
+            className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors shrink-0"
+            title="Sair do sistema"
+            aria-label="Sair do sistema"
+          >
+            <LogOut className="w-4 h-4" />
+          </button>
         </div>
-        <div className="mt-0.5 text-slate-400">Gestão Operacional</div>
+
+        <button
+          type="button"
+          onClick={() => setConfirmResetOpen(true)}
+          className="w-full py-1.5 px-2.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-md transition-colors flex items-center gap-1.5"
+        >
+          <RotateCcw className="w-3 h-3" />
+          Restaurar dados iniciais
+        </button>
       </div>
     </div>
   );
@@ -544,6 +858,8 @@ export default function App() {
               parts={parts}
               financialEntries={financialEntries}
               historicalCashflow={HISTORICAL_CASHFLOW}
+              commissionRate={commissionRate}
+              onChangeCommissionRate={setCommissionRate}
               onNavigate={setActiveModule}
               onOpenReceipt={(os) => setReceiptOS(os)}
               onRequestCloseOS={(os) => setClosingOS(os)}
@@ -556,9 +872,19 @@ export default function App() {
               clients={clients}
               onOpenNewOS={() => setIsNewOSOpen(true)}
               onEditOS={(os) => setEditingOS(os)}
+              onDeleteOS={handleDeleteOS}
               onChangeStatus={handleChangeOSStatus}
               onRequestCloseOS={(os) => setClosingOS(os)}
               onOpenReceipt={(os) => setReceiptOS(os)}
+              onCopiedWhatsApp={(osNumber, isBudget) =>
+                pushToast(
+                  isBudget
+                    ? `Orçamento ${osNumber} copiado`
+                    : `Resumo da ${osNumber} copiado`,
+                  'Pronto para colar e enviar no WhatsApp do cliente.',
+                  'success'
+                )
+              }
             />
           )}
 
@@ -569,6 +895,8 @@ export default function App() {
               onAddClient={handleAddClient}
               onUpdateClient={handleUpdateClient}
               onAddVehicle={handleAddVehicle}
+              onUpdateVehicle={handleUpdateVehicle}
+              onDeleteVehicle={handleDeleteVehicle}
               onOpenReceipt={(os) => setReceiptOS(os)}
               externalNewModalOpen={isNewClientOpen}
               onCloseExternalNewModal={() => setIsNewClientOpen(false)}
@@ -581,6 +909,8 @@ export default function App() {
               onAdjustQuantity={handleAdjustStock}
               onAddPart={handleAddPart}
               onUpdatePart={handleUpdatePart}
+              onRestockPart={handleRestockPart}
+              onDeletePart={handleDeletePart}
               externalNewModalOpen={isNewPartOpen}
               onCloseExternalNewModal={() => setIsNewPartOpen(false)}
             />
@@ -590,6 +920,8 @@ export default function App() {
             <FinanceView
               entries={financialEntries}
               onAddEntry={handleAddFinanceEntry}
+              onSettleEntry={handleSettleFinanceEntry}
+              onDeleteEntry={handleDeleteFinanceEntry}
               externalNewModalOpen={isNewFinanceOpen}
               onCloseExternalNewModal={() => setIsNewFinanceOpen(false)}
             />
@@ -597,7 +929,7 @@ export default function App() {
         </main>
       </div>
 
-      {/* Global OS Modals (accessible from Dashboard, OS, and Client History) */}
+      {/* Global OS Modals */}
       {(isNewOSOpen || editingOS) && (
         <NewOSModal
           clients={clients}
@@ -610,6 +942,8 @@ export default function App() {
           }}
           onCreate={handleCreateOS}
           onUpdate={handleUpdateOS}
+          onQuickCreateClient={handleAddClient}
+          onQuickAddVehicle={handleAddVehicle}
         />
       )}
 
@@ -627,6 +961,23 @@ export default function App() {
           os={receiptOS}
           client={clients.find((c) => c.id === receiptOS.clienteId)}
           onClose={() => setReceiptOS(null)}
+          onCopiedWhatsApp={(osNumber) =>
+            pushToast(
+              `Resumo da ${osNumber} copiado`,
+              'Pronto para colar e enviar no WhatsApp do cliente.',
+              'success'
+            )
+          }
+        />
+      )}
+
+      {confirmResetOpen && (
+        <ConfirmDialog
+          title="Restaurar dados iniciais?"
+          description="Isso substituirá as OS, clientes, itens de estoque e lançamentos salvos neste navegador pelos registros de exemplo iniciais."
+          confirmLabel="Restaurar Dados"
+          onCancel={() => setConfirmResetOpen(false)}
+          onConfirm={handleResetDemoData}
         />
       )}
 

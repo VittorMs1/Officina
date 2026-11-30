@@ -5,6 +5,7 @@ interface OSStatusBadgeProps {
 }
 
 const OS_STATUS_STYLES: Record<OSStatus, string> = {
+  Orçamento: 'bg-violet-50 text-violet-700 border-violet-200',
   Aberta: 'bg-blue-50 text-blue-700 border-blue-200',
   'Em Andamento': 'bg-amber-50 text-amber-700 border-amber-200',
   'Aguardando Peça': 'bg-indigo-50 text-indigo-700 border-indigo-200',

@@ -6,21 +6,26 @@ import {
   Edit3,
   Minus,
   Package,
+  PackagePlus,
   Plus,
   Search,
+  Trash2,
   TrendingUp,
   X,
 } from 'lucide-react';
-import { Part } from '../types';
+import { FinancialEntry, Part, RestockPayload } from '../types';
 import { PART_CATEGORIES } from '../data/mockData';
 import { formatBRL, formatNumberBR } from '../utils/format';
 import { StockLevelBadge } from './StatusBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface InventoryViewProps {
   parts: Part[];
   onAdjustQuantity: (partId: string, delta: number) => void;
   onAddPart: (part: Omit<Part, 'id'>) => void;
   onUpdatePart: (partId: string, updated: Omit<Part, 'id'>) => void;
+  onRestockPart: (payload: RestockPayload) => void;
+  onDeletePart: (partId: string) => void;
   externalNewModalOpen: boolean;
   onCloseExternalNewModal: () => void;
 }
@@ -30,12 +35,16 @@ export function InventoryView({
   onAdjustQuantity,
   onAddPart,
   onUpdatePart,
+  onRestockPart,
+  onDeletePart,
   externalNewModalOpen,
   onCloseExternalNewModal,
 }: InventoryViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [stockFilter, setStockFilter] = useState<'todos' | 'baixo'>('todos');
   const [editingPart, setEditingPart] = useState<Part | null>(null);
+  const [restockingPart, setRestockingPart] = useState<Part | null>(null);
+  const [deletingPart, setDeletingPart] = useState<Part | null>(null);
 
   const summary = useMemo(() => {
     const totalUnidades = parts.reduce((sum, p) => sum + p.quantidade, 0);
@@ -169,7 +178,7 @@ export function InventoryView({
         </div>
       </div>
 
-      {/* Items Table (6 clean columns — fits desktop cleanly without horizontal clipping) */}
+      {/* Items Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {filteredParts.length === 0 ? (
           <div className="p-12 text-center">
@@ -191,7 +200,7 @@ export function InventoryView({
                   <th className="py-3.5 px-3 text-right">Preço Unitário</th>
                   <th className="py-3.5 px-3 text-right">Total em Estoque</th>
                   <th className="py-3.5 px-3">Situação</th>
-                  <th className="py-3.5 px-5 text-right">Editar</th>
+                  <th className="py-3.5 px-5 text-right">Ações</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-sm">
@@ -216,7 +225,7 @@ export function InventoryView({
                           : 'hover:bg-slate-50/80'
                       }`}
                     >
-                      <td className="py-3.5 px-5 min-w-[200px]">
+                      <td className="py-3.5 px-5 min-w-[190px]">
                         <div className="font-medium text-slate-900">
                           {part.nome}
                         </div>
@@ -315,15 +324,35 @@ export function InventoryView({
                       </td>
 
                       <td className="py-3.5 px-5 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setEditingPart(part)}
-                          className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
-                          title="Editar item"
-                          aria-label={`Editar ${part.nome}`}
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setRestockingPart(part)}
+                            className="px-2.5 py-1.5 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                            title="Repor estoque e lançar compra no financeiro"
+                          >
+                            <PackagePlus className="w-3.5 h-3.5" />
+                            Repor
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setEditingPart(part)}
+                            className="p-1.5 text-slate-500 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-colors"
+                            title="Editar item"
+                            aria-label={`Editar ${part.nome}`}
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeletingPart(part)}
+                            className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                            title="Excluir item"
+                            aria-label={`Excluir ${part.nome}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -360,6 +389,230 @@ export function InventoryView({
           }}
         />
       )}
+
+      {/* Restock Modal (Integrated with Finance) */}
+      {restockingPart && (
+        <RestockModal
+          part={restockingPart}
+          onClose={() => setRestockingPart(null)}
+          onConfirm={(payload) => {
+            onRestockPart(payload);
+            setRestockingPart(null);
+          }}
+        />
+      )}
+
+      {/* Safe Delete Confirm Dialog */}
+      {deletingPart && (
+        <ConfirmDialog
+          title={`Excluir ${deletingPart.codigo}?`}
+          description={`Tem certeza que deseja remover "${deletingPart.nome}" do Controle de Estoque? Esta ação remove o item da lista em memória.`}
+          confirmLabel="Excluir Item"
+          onCancel={() => setDeletingPart(null)}
+          onConfirm={() => {
+            onDeletePart(deletingPart.id);
+            setDeletingPart(null);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              RESTOCK MODAL                                 */
+/* -------------------------------------------------------------------------- */
+
+function RestockModal({
+  part,
+  onClose,
+  onConfirm,
+}: {
+  part: Part;
+  onClose: () => void;
+  onConfirm: (payload: RestockPayload) => void;
+}) {
+  const [quantidadeAdicional, setQuantidadeAdicional] = useState('5');
+  const [custoUnitario, setCustoUnitario] = useState(String(part.precoCusto));
+  const [fornecedor, setFornecedor] = useState('Distribuidora AutoPeças');
+  const [formaPagamento, setFormaPagamento] =
+    useState<FinancialEntry['formaPagamento']>('PIX');
+  const [lancarNoFinanceiro, setLancarNoFinanceiro] = useState(true);
+  const [error, setError] = useState('');
+
+  const parsedQtd = Math.max(0, parseInt(quantidadeAdicional || '0', 10) || 0);
+  const parsedCusto = Math.max(
+    0,
+    parseFloat((custoUnitario || '0').replace(',', '.')) || 0
+  );
+  const totalCompra = parsedQtd * parsedCusto;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (parsedQtd <= 0) {
+      setError('Informe uma quantidade válida maior que zero.');
+      return;
+    }
+    if (parsedCusto < 0 || isNaN(parsedCusto)) {
+      setError('Informe um custo unitário válido.');
+      return;
+    }
+    onConfirm({
+      partId: part.id,
+      quantidadeAdicional: parsedQtd,
+      custoUnitario: parsedCusto,
+      fornecedor: fornecedor.trim() || 'Fornecedor de Peças',
+      formaPagamento,
+      lancarNoFinanceiro,
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
+              <PackagePlus className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-semibold text-slate-900">
+                Repor Estoque
+              </h2>
+              <p className="text-xs text-slate-500">
+                {part.codigo} — {part.nome} (Atual: {part.quantidade} un.)
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="p-6 space-y-4">
+          {error && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Qtd. Comprada *
+              </label>
+              <input
+                type="number"
+                min="1"
+                value={quantidadeAdicional}
+                onChange={(e) => setQuantidadeAdicional(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Custo Unitário (R$) *
+              </label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={custoUnitario}
+                onChange={(e) => setCustoUnitario(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Fornecedor / Referência
+              </label>
+              <input
+                type="text"
+                value={fornecedor}
+                onChange={(e) => setFornecedor(e.target.value)}
+                className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1">
+                Forma de Pagamento
+              </label>
+              <select
+                value={formaPagamento}
+                onChange={(e) =>
+                  setFormaPagamento(
+                    e.target.value as FinancialEntry['formaPagamento']
+                  )
+                }
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                <option value="PIX">PIX</option>
+                <option value="Boleto">Boleto</option>
+                <option value="Cartão de Crédito">Cartão de Crédito</option>
+                <option value="Cartão de Débito">Cartão de Débito</option>
+                <option value="Transferência">Transferência</option>
+                <option value="Dinheiro">Dinheiro</option>
+              </select>
+            </div>
+          </div>
+
+          <label className="flex items-start gap-2.5 p-3 rounded-lg bg-slate-50 border border-slate-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={lancarNoFinanceiro}
+              onChange={(e) => setLancarNoFinanceiro(e.target.checked)}
+              className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-600"
+            />
+            <span className="text-xs text-slate-700">
+              <strong className="text-slate-900">
+                Lançar despesa no Controle Financeiro
+              </strong>
+              <span className="block text-slate-500 mt-0.5">
+                Cria automaticamente uma saída em "Compra de Peças" no valor total da reposição.
+              </span>
+            </span>
+          </label>
+
+          <div className="bg-blue-50/70 border border-blue-200/80 rounded-lg p-3.5 text-xs space-y-1 text-blue-950">
+            <div className="flex justify-between">
+              <span>Novo saldo em estoque:</span>
+              <strong className="font-mono tabular-nums">
+                {part.quantidade + parsedQtd} un.
+              </strong>
+            </div>
+            <div className="flex justify-between">
+              <span>Total da compra ({parsedQtd} × {formatBRL(parsedCusto)}):</span>
+              <strong className="font-mono text-blue-700 tabular-nums">
+                {formatBRL(totalCompra)}
+              </strong>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-end gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+            >
+              Confirmar Reposição
+            </button>
+          </div>
+        </form>
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  BellRing,
   Car,
   ChevronRight,
   Edit3,
@@ -8,6 +9,7 @@ import {
   Phone,
   Plus,
   Search,
+  Trash2,
   Users,
   X,
 } from 'lucide-react';
@@ -17,16 +19,27 @@ import {
   formatBRL,
   formatDateBR,
   formatNumberBR,
+  getVehicleMaintenanceAlert,
   normalizePlate,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface ClientsViewProps {
   clients: Client[];
   serviceOrders: ServiceOrder[];
   onAddClient: (client: Omit<Client, 'id'>) => void;
-  onUpdateClient: (clientId: string, updated: Pick<Client, 'nome' | 'telefone' | 'documento' | 'email'>) => void;
+  onUpdateClient: (
+    clientId: string,
+    updated: Pick<Client, 'nome' | 'telefone' | 'documento' | 'email'>
+  ) => void;
   onAddVehicle: (clientId: string, vehicle: Omit<Vehicle, 'id'>) => void;
+  onUpdateVehicle: (
+    clientId: string,
+    vehicleId: string,
+    updated: Omit<Vehicle, 'id'>
+  ) => void;
+  onDeleteVehicle: (clientId: string, vehicleId: string) => void;
   onOpenReceipt: (os: ServiceOrder) => void;
   externalNewModalOpen: boolean;
   onCloseExternalNewModal: () => void;
@@ -38,27 +51,59 @@ export function ClientsView({
   onAddClient,
   onUpdateClient,
   onAddVehicle,
+  onUpdateVehicle,
+  onDeleteVehicle,
   onOpenReceipt,
   externalNewModalOpen,
   onCloseExternalNewModal,
 }: ClientsViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
+  const [maintenanceFilter, setMaintenanceFilter] = useState<'todos' | 'revisao'>(
+    'todos'
+  );
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [editingClient, setEditingClient] = useState<Client | null>(null);
   const [addingVehicleForId, setAddingVehicleForId] = useState<string | null>(
     null
   );
+  const [editingVehicle, setEditingVehicle] = useState<{
+    clientId: string;
+    clientName: string;
+    vehicle: Vehicle;
+  } | null>(null);
+  const [deletingVehicle, setDeletingVehicle] = useState<{
+    clientId: string;
+    vehicle: Vehicle;
+  } | null>(null);
 
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === selectedClientId) ?? null,
     [clients, selectedClientId]
   );
 
+  const clientsNeedingReviewCount = useMemo(
+    () =>
+      clients.filter((c) =>
+        c.veiculos.some((v) => {
+          const alert = getVehicleMaintenanceAlert(v);
+          return alert === 'vencida' || alert === 'proxima';
+        })
+      ).length,
+    [clients]
+  );
+
   const filteredClients = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
-    if (!q) return clients;
-    return clients.filter(
-      (c) =>
+    return clients.filter((c) => {
+      if (maintenanceFilter === 'revisao') {
+        const hasAlert = c.veiculos.some((v) => {
+          const alert = getVehicleMaintenanceAlert(v);
+          return alert === 'vencida' || alert === 'proxima';
+        });
+        if (!hasAlert) return false;
+      }
+      if (!q) return true;
+      return (
         c.nome.toLowerCase().includes(q) ||
         c.documento.toLowerCase().includes(q) ||
         c.telefone.toLowerCase().includes(q) ||
@@ -68,16 +113,17 @@ export function ClientsView({
             v.marca.toLowerCase().includes(q) ||
             v.placa.toLowerCase().includes(q)
         )
-    );
-  }, [clients, searchTerm]);
+      );
+    });
+  }, [clients, searchTerm, maintenanceFilter]);
 
   const getClientOrders = (clientId: string) =>
     serviceOrders.filter((os) => os.clienteId === clientId);
 
   return (
     <div className="space-y-5">
-      {/* Search Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      {/* Search + Maintenance Reminder Filter Bar */}
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -88,10 +134,44 @@ export function ClientsView({
             className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
           />
         </div>
-        <div className="text-xs text-slate-500 font-mono tabular-nums">
-          {filteredClients.length} cliente(s) ·{' '}
-          {filteredClients.reduce((sum, c) => sum + c.veiculos.length, 0)}{' '}
-          veículo(s)
+
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
+            <button
+              type="button"
+              onClick={() => setMaintenanceFilter('todos')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
+                maintenanceFilter === 'todos'
+                  ? 'bg-white text-slate-900 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Todos{' '}
+              <span className="ml-1 font-mono tabular-nums text-[11px] text-slate-400">
+                {clients.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMaintenanceFilter('revisao')}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                maintenanceFilter === 'revisao'
+                  ? 'bg-white text-amber-700 shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <BellRing className="w-3.5 h-3.5 text-amber-600" />
+              Revisão Próxima
+              <span className="font-mono tabular-nums text-[11px] text-amber-600">
+                {clientsNeedingReviewCount}
+              </span>
+            </button>
+          </div>
+
+          <div className="text-xs text-slate-500 font-mono tabular-nums">
+            {filteredClients.reduce((sum, c) => sum + c.veiculos.length, 0)}{' '}
+            veículo(s)
+          </div>
         </div>
       </div>
 
@@ -115,8 +195,8 @@ export function ClientsView({
                   <th className="py-3.5 px-6">Cliente</th>
                   <th className="py-3.5 px-4">Telefone / WhatsApp</th>
                   <th className="py-3.5 px-4">CPF / CNPJ</th>
-                  <th className="py-3.5 px-4">Veículos Vinculados</th>
-                  <th className="py-3.5 px-4 text-right">OS Realizadas</th>
+                  <th className="py-3.5 px-4">Veículos & Revisão</th>
+                  <th className="py-3.5 px-4 text-right">OS</th>
                   <th className="py-3.5 px-6 text-right">Ações</th>
                 </tr>
               </thead>
@@ -149,24 +229,42 @@ export function ClientsView({
                       </td>
 
                       <td className="py-4 px-4">
-                        <div className="space-y-1">
-                          {client.veiculos.map((v) => (
-                            <div
-                              key={v.id}
-                              className="text-xs text-slate-700 flex items-center gap-1.5"
-                            >
-                              <span className="font-medium text-slate-800">
-                                {v.marca} {v.modelo}
-                              </span>
-                              <span className="text-slate-400">({v.ano})</span>
-                              <span aria-hidden="true" className="text-slate-300">
-                                ·
-                              </span>
-                              <span className="font-mono font-semibold text-blue-700">
-                                {v.placa}
-                              </span>
-                            </div>
-                          ))}
+                        <div className="space-y-1.5">
+                          {client.veiculos.map((v) => {
+                            const alert = getVehicleMaintenanceAlert(v);
+                            return (
+                              <div
+                                key={v.id}
+                                className="text-xs text-slate-700 flex items-center flex-wrap gap-1.5"
+                              >
+                                <span className="font-medium text-slate-800">
+                                  {v.marca} {v.modelo}
+                                </span>
+                                <span className="text-slate-400">
+                                  ({v.ano})
+                                </span>
+                                <span
+                                  aria-hidden="true"
+                                  className="text-slate-300"
+                                >
+                                  ·
+                                </span>
+                                <span className="font-mono font-semibold text-blue-700">
+                                  {v.placa}
+                                </span>
+                                {alert === 'vencida' && (
+                                  <span className="text-[10px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
+                                    Revisão vencida
+                                  </span>
+                                )}
+                                {alert === 'proxima' && (
+                                  <span className="text-[10px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
+                                    Revisão próxima
+                                  </span>
+                                )}
+                              </div>
+                            );
+                          })}
                         </div>
                       </td>
 
@@ -232,10 +330,10 @@ export function ClientsView({
 
       {/* Add Vehicle to Existing Client Modal */}
       {addingVehicleForId && (
-        <AddVehicleModal
-          clientName={
-            clients.find((c) => c.id === addingVehicleForId)?.nome ?? ''
-          }
+        <VehicleFormModal
+          title="Adicionar Novo Veículo"
+          subtitle={`Vincular ao cliente ${clients.find((c) => c.id === addingVehicleForId)?.nome ?? ''}`}
+          submitLabel="Vincular Veículo"
           onClose={() => setAddingVehicleForId(null)}
           onSave={(vehicle) => {
             onAddVehicle(addingVehicleForId, vehicle);
@@ -244,7 +342,43 @@ export function ClientsView({
         />
       )}
 
-      {/* Client Detail Drawer/Modal */}
+      {/* Edit Vehicle Modal */}
+      {editingVehicle && (
+        <VehicleFormModal
+          title="Editar Veículo e Revisão"
+          subtitle={`${editingVehicle.clientName} · ${editingVehicle.vehicle.placa}`}
+          submitLabel="Salvar Veículo"
+          initialVehicle={editingVehicle.vehicle}
+          onClose={() => setEditingVehicle(null)}
+          onSave={(vehicleData) => {
+            onUpdateVehicle(
+              editingVehicle.clientId,
+              editingVehicle.vehicle.id,
+              vehicleData
+            );
+            setEditingVehicle(null);
+          }}
+        />
+      )}
+
+      {/* Delete Vehicle Confirm */}
+      {deletingVehicle && (
+        <ConfirmDialog
+          title={`Remover ${deletingVehicle.vehicle.placa}?`}
+          description={`Tem certeza que deseja desvincular o veículo ${deletingVehicle.vehicle.marca} ${deletingVehicle.vehicle.modelo} (${deletingVehicle.vehicle.placa}) deste cliente?`}
+          confirmLabel="Remover Veículo"
+          onCancel={() => setDeletingVehicle(null)}
+          onConfirm={() => {
+            onDeleteVehicle(
+              deletingVehicle.clientId,
+              deletingVehicle.vehicle.id
+            );
+            setDeletingVehicle(null);
+          }}
+        />
+      )}
+
+      {/* Client Detail Modal */}
       {selectedClient && (
         <ClientDetailModal
           client={selectedClient}
@@ -252,6 +386,19 @@ export function ClientsView({
           onClose={() => setSelectedClientId(null)}
           onEdit={() => setEditingClient(selectedClient)}
           onAddVehicle={() => setAddingVehicleForId(selectedClient.id)}
+          onEditVehicle={(v) =>
+            setEditingVehicle({
+              clientId: selectedClient.id,
+              clientName: selectedClient.nome,
+              vehicle: v,
+            })
+          }
+          onDeleteVehicle={(v) =>
+            setDeletingVehicle({
+              clientId: selectedClient.id,
+              vehicle: v,
+            })
+          }
           onOpenReceipt={onOpenReceipt}
         />
       )}
@@ -269,6 +416,8 @@ function ClientDetailModal({
   onClose,
   onEdit,
   onAddVehicle,
+  onEditVehicle,
+  onDeleteVehicle,
   onOpenReceipt,
 }: {
   client: Client;
@@ -276,6 +425,8 @@ function ClientDetailModal({
   onClose: () => void;
   onEdit: () => void;
   onAddVehicle: () => void;
+  onEditVehicle: (v: Vehicle) => void;
+  onDeleteVehicle: (v: Vehicle) => void;
   onOpenReceipt: (os: ServiceOrder) => void;
 }) {
   return (
@@ -342,29 +493,91 @@ function ClientDetailModal({
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {client.veiculos.map((v) => (
-                <div
-                  key={v.id}
-                  className="border border-slate-200 rounded-lg p-3.5 flex items-start justify-between gap-3 bg-slate-50/50"
-                >
-                  <div className="flex items-start gap-2.5">
-                    <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-blue-600 flex items-center justify-center shrink-0">
-                      <Car className="w-4 h-4" />
+              {client.veiculos.map((v) => {
+                const alert = getVehicleMaintenanceAlert(v);
+                return (
+                  <div
+                    key={v.id}
+                    className={`border rounded-lg p-3.5 space-y-2.5 ${
+                      alert === 'vencida'
+                        ? 'border-red-200 bg-red-50/40'
+                        : alert === 'proxima'
+                          ? 'border-amber-200 bg-amber-50/40'
+                          : 'border-slate-200 bg-slate-50/50'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-blue-600 flex items-center justify-center shrink-0">
+                          <Car className="w-4 h-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-sm font-semibold text-slate-900 truncate">
+                            {v.marca} {v.modelo}
+                          </div>
+                          <div className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
+                            Ano {v.ano} · {formatNumberBR(v.kmAtual)} km
+                          </div>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs font-semibold text-slate-800 bg-white border border-slate-300 px-2 py-0.5 rounded shrink-0">
+                        {v.placa}
+                      </span>
                     </div>
-                    <div>
-                      <div className="text-sm font-semibold text-slate-900">
-                        {v.marca} {v.modelo}
+
+                    {/* Next Maintenance Info */}
+                    {(v.proximaRevisaoKm || v.proximaRevisaoData) && (
+                      <div className="text-[11px] flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70">
+                        <span className="text-slate-600 font-mono tabular-nums">
+                          Próx. revisão:{' '}
+                          {v.proximaRevisaoKm
+                            ? `${formatNumberBR(v.proximaRevisaoKm)} km`
+                            : ''}
+                          {v.proximaRevisaoKm && v.proximaRevisaoData
+                            ? ' · '
+                            : ''}
+                          {v.proximaRevisaoData
+                            ? formatDateBR(v.proximaRevisaoData)
+                            : ''}
+                        </span>
+                        {alert === 'vencida' && (
+                          <span className="font-sans font-semibold text-red-700 shrink-0">
+                            Vencida
+                          </span>
+                        )}
+                        {alert === 'proxima' && (
+                          <span className="font-sans font-semibold text-amber-700 shrink-0">
+                            Próxima
+                          </span>
+                        )}
                       </div>
-                      <div className="text-xs text-slate-500 mt-0.5 font-mono tabular-nums">
-                        Ano {v.ano} · {formatNumberBR(v.kmAtual)} km
-                      </div>
+                    )}
+
+                    {/* Vehicle Actions */}
+                    <div className="flex items-center justify-end gap-1.5 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => onEditVehicle(v)}
+                        className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 inline-flex items-center gap-1"
+                      >
+                        <Edit3 className="w-3 h-3" />
+                        Editar / Revisão
+                      </button>
+                      {client.veiculos.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => onDeleteVehicle(v)}
+                          className="p-1 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-md transition-colors"
+                          title="Remover veículo"
+                          aria-label={`Remover ${v.placa}`}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
-                  <span className="font-mono text-xs font-semibold text-slate-800 bg-white border border-slate-300 px-2 py-0.5 rounded shrink-0">
-                    {v.placa}
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -452,6 +665,8 @@ function NewClientModal({
   const [ano, setAno] = useState('2022');
   const [placa, setPlaca] = useState('');
   const [kmAtual, setKmAtual] = useState('');
+  const [proximaRevisaoKm, setProximaRevisaoKm] = useState('');
+  const [proximaRevisaoData, setProximaRevisaoData] = useState('');
   const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -468,6 +683,7 @@ function NewClientModal({
     }
     const parsedYear = parseInt(ano, 10);
     const parsedKm = parseInt(kmAtual || '0', 10);
+    const parsedRevKm = parseInt(proximaRevisaoKm, 10);
     if (isNaN(parsedYear) || parsedYear < 1960 || parsedYear > 2027) {
       setError('Informe um ano válido para o veículo.');
       return;
@@ -486,6 +702,9 @@ function NewClientModal({
           ano: parsedYear,
           placa: normalizePlate(placa),
           kmAtual: isNaN(parsedKm) || parsedKm < 0 ? 0 : parsedKm,
+          proximaRevisaoKm:
+            !isNaN(parsedRevKm) && parsedRevKm > 0 ? parsedRevKm : undefined,
+          proximaRevisaoData: proximaRevisaoData || undefined,
         },
       ],
     });
@@ -500,7 +719,7 @@ function NewClientModal({
               Novo Cliente e Veículo
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Cadastre os dados do cliente e já vincule seu primeiro veículo
+              Cadastre os dados do cliente, seu veículo e lembrete de próxima revisão
             </p>
           </div>
           <button
@@ -546,7 +765,7 @@ function NewClientModal({
                   type="text"
                   value={telefone}
                   onChange={(e) => setTelefone(e.target.value)}
-                  placeholder="(11) 99999-0000"
+                  placeholder="(85) 99999-0000"
                   className="w-full px-3 py-2 text-sm font-mono border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
@@ -577,8 +796,8 @@ function NewClientModal({
             </div>
           </div>
 
-          <div className="border-t border-slate-200 pt-5">
-            <h3 className="text-sm font-semibold text-slate-900 mb-3">
+          <div className="border-t border-slate-200 pt-5 space-y-4">
+            <h3 className="text-sm font-semibold text-slate-900">
               Veículo Principal
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -641,6 +860,33 @@ function NewClientModal({
                   onChange={(e) => setKmAtual(e.target.value)}
                   placeholder="45000"
                   className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              </div>
+            </div>
+
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Próx. Revisão (KM — opcional)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={proximaRevisaoKm}
+                  onChange={(e) => setProximaRevisaoKm(e.target.value)}
+                  placeholder="Ex.: 55000"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1">
+                  Próx. Revisão (Data — opcional)
+                </label>
+                <input
+                  type="date"
+                  value={proximaRevisaoData}
+                  onChange={(e) => setProximaRevisaoData(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
             </div>
@@ -796,23 +1042,41 @@ function EditClientModal({
 }
 
 /* -------------------------------------------------------------------------- */
-/*                              ADD VEHICLE MODAL                             */
+/*                          ADD / EDIT VEHICLE MODAL                          */
 /* -------------------------------------------------------------------------- */
 
-function AddVehicleModal({
-  clientName,
+function VehicleFormModal({
+  title,
+  subtitle,
+  submitLabel,
+  initialVehicle,
   onClose,
   onSave,
 }: {
-  clientName: string;
+  title: string;
+  subtitle: string;
+  submitLabel: string;
+  initialVehicle?: Vehicle;
   onClose: () => void;
   onSave: (vehicle: Omit<Vehicle, 'id'>) => void;
 }) {
-  const [marca, setMarca] = useState('');
-  const [modelo, setModelo] = useState('');
-  const [ano, setAno] = useState('2023');
-  const [placa, setPlaca] = useState('');
-  const [kmAtual, setKmAtual] = useState('');
+  const [marca, setMarca] = useState(initialVehicle?.marca ?? '');
+  const [modelo, setModelo] = useState(initialVehicle?.modelo ?? '');
+  const [ano, setAno] = useState(
+    initialVehicle ? String(initialVehicle.ano) : '2023'
+  );
+  const [placa, setPlaca] = useState(initialVehicle?.placa ?? '');
+  const [kmAtual, setKmAtual] = useState(
+    initialVehicle ? String(initialVehicle.kmAtual) : ''
+  );
+  const [proximaRevisaoKm, setProximaRevisaoKm] = useState(
+    initialVehicle?.proximaRevisaoKm
+      ? String(initialVehicle.proximaRevisaoKm)
+      : ''
+  );
+  const [proximaRevisaoData, setProximaRevisaoData] = useState(
+    initialVehicle?.proximaRevisaoData ?? ''
+  );
   const [error, setError] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -823,6 +1087,7 @@ function AddVehicleModal({
     }
     const parsedYear = parseInt(ano, 10);
     const parsedKm = parseInt(kmAtual || '0', 10);
+    const parsedRevKm = parseInt(proximaRevisaoKm, 10);
     if (isNaN(parsedYear) || parsedYear < 1960 || parsedYear > 2027) {
       setError('Informe um ano válido.');
       return;
@@ -833,6 +1098,9 @@ function AddVehicleModal({
       ano: parsedYear,
       placa: normalizePlate(placa),
       kmAtual: isNaN(parsedKm) || parsedKm < 0 ? 0 : parsedKm,
+      proximaRevisaoKm:
+        !isNaN(parsedRevKm) && parsedRevKm > 0 ? parsedRevKm : undefined,
+      proximaRevisaoData: proximaRevisaoData || undefined,
     });
   };
 
@@ -841,12 +1109,8 @@ function AddVehicleModal({
       <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-semibold text-slate-900">
-              Adicionar Novo Veículo
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Vincular ao cliente {clientName}
-            </p>
+            <h2 className="text-base font-semibold text-slate-900">{title}</h2>
+            <p className="text-xs text-slate-500 mt-0.5">{subtitle}</p>
           </div>
           <button
             type="button"
@@ -931,6 +1195,39 @@ function AddVehicleModal({
             </div>
           </div>
 
+          <div className="bg-slate-50 border border-slate-200 rounded-lg p-3.5 space-y-2.5">
+            <div className="text-xs font-semibold text-slate-800 flex items-center gap-1.5">
+              <BellRing className="w-3.5 h-3.5 text-amber-600" />
+              Lembrete de Próxima Revisão (opcional)
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  KM da Próxima Revisão
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={proximaRevisaoKm}
+                  onChange={(e) => setProximaRevisaoKm(e.target.value)}
+                  placeholder="Ex.: 60000"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                  Data Prevista
+                </label>
+                <input
+                  type="date"
+                  value={proximaRevisaoData}
+                  onChange={(e) => setProximaRevisaoData(e.target.value)}
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              </div>
+            </div>
+          </div>
+
           <div className="flex items-center justify-end gap-3 pt-2">
             <button
               type="button"
@@ -943,7 +1240,7 @@ function AddVehicleModal({
               type="submit"
               className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700"
             >
-              Vincular Veículo
+              {submitLabel}
             </button>
           </div>
         </form>

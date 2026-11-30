@@ -1,34 +1,50 @@
 import React, { useMemo, useState } from 'react';
 import {
   AlertCircle,
+  Calendar,
+  Car,
+  Check,
   CheckCircle2,
+  ClipboardCheck,
+  Copy,
   CreditCard,
+  Fuel,
+  Percent,
   Plus,
   Printer,
+  ShieldCheck,
   Trash2,
+  UserPlus,
   Wrench,
   X,
 } from 'lucide-react';
 import {
   Client,
+  FuelLevel,
   OSPartItem,
   OSServiceItem,
+  OSStatus,
   Part,
   PaymentMethod,
   ServiceOrder,
+  Vehicle,
 } from '../types';
 import { MECHANICS } from '../data/mockData';
 import {
+  addDaysISO,
+  buildWhatsAppOSMessage,
   calculateOSBreakdown,
+  copyTextToClipboard,
   formatBRL,
   formatDateBR,
   formatNumberBR,
   getTodayISO,
+  normalizePlate,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
 
 /* -------------------------------------------------------------------------- */
-/*                                NEW OS MODAL                                */
+/*                                NEW / EDIT OS MODAL                         */
 /* -------------------------------------------------------------------------- */
 
 interface NewOSModalProps {
@@ -39,6 +55,11 @@ interface NewOSModalProps {
   onClose: () => void;
   onCreate: (os: Omit<ServiceOrder, 'id'>) => void;
   onUpdate?: (osId: string, updated: Omit<ServiceOrder, 'id'>) => void;
+  onQuickCreateClient?: (client: Omit<Client, 'id'>) => Client;
+  onQuickAddVehicle?: (
+    clientId: string,
+    vehicle: Omit<Vehicle, 'id'>
+  ) => Vehicle;
 }
 
 const QUICK_SERVICES: Array<{ descricao: string; valor: number }> = [
@@ -48,6 +69,8 @@ const QUICK_SERVICES: Array<{ descricao: string; valor: number }> = [
   { descricao: 'Revisão sistema de freios', valor: 180 },
 ];
 
+const FUEL_LEVELS: FuelLevel[] = ['Reserva', '1/4', '1/2', '3/4', 'Cheio'];
+
 export function NewOSModal({
   clients,
   parts,
@@ -56,27 +79,73 @@ export function NewOSModal({
   onClose,
   onCreate,
   onUpdate,
+  onQuickCreateClient,
+  onQuickAddVehicle,
 }: NewOSModalProps) {
   const isEditing = Boolean(initialOS);
   const firstClient = clients[0];
-  const [clienteId, setClienteId] = useState(
-    initialOS?.clienteId ?? firstClient?.id ?? ''
-  );
-  const [veiculoId, setVeiculoId] = useState(
-    initialOS?.veiculoId ?? firstClient?.veiculos[0]?.id ?? ''
-  );
+  const initialClient =
+    clients.find((c) => c.id === initialOS?.clienteId) ?? firstClient;
+  const initialVehicle =
+    initialClient?.veiculos.find((v) => v.id === initialOS?.veiculoId) ??
+    initialClient?.veiculos[0];
+
+  const [clienteId, setClienteId] = useState(initialClient?.id ?? '');
+  const [veiculoId, setVeiculoId] = useState(initialVehicle?.id ?? '');
   const [mecanico, setMecanico] = useState(
     initialOS?.mecanico ?? MECHANICS[0]
   );
+  const [statusInicial, setStatusInicial] = useState<
+    Exclude<OSStatus, 'Fechada'>
+  >(
+    initialOS && initialOS.status !== 'Fechada' ? initialOS.status : 'Aberta'
+  );
+  const [dataPrevisaoEntrega, setDataPrevisaoEntrega] = useState(
+    initialOS?.dataPrevisaoEntrega ?? addDaysISO(2)
+  );
   const [descricaoProblema, setDescricaoProblema] = useState(
     initialOS?.descricaoProblema ?? ''
+  );
+
+  // Quick inline client / vehicle creator states
+  const [quickMode, setQuickMode] = useState<'none' | 'client' | 'vehicle'>(
+    'none'
+  );
+  const [qNome, setQNome] = useState('');
+  const [qTelefone, setQTelefone] = useState('');
+  const [qDocumento, setQDocumento] = useState('');
+  const [qMarca, setQMarca] = useState('');
+  const [qModelo, setQModelo] = useState('');
+  const [qAno, setQAno] = useState('2023');
+  const [qPlaca, setQPlaca] = useState('');
+  const [qKm, setQKm] = useState('');
+
+  // Checklist de Entrada
+  const [kmEntrada, setKmEntrada] = useState<string>(
+    initialOS?.kmEntrada !== undefined
+      ? String(initialOS.kmEntrada)
+      : initialVehicle
+        ? String(initialVehicle.kmAtual)
+        : ''
+  );
+  const [nivelCombustivel, setNivelCombustivel] = useState<FuelLevel>(
+    initialOS?.nivelCombustivel ?? '1/2'
+  );
+  const [observacoesEntrada, setObservacoesEntrada] = useState(
+    initialOS?.observacoesEntrada ?? ''
   );
 
   // Serviços (mão de obra)
   const [servicos, setServicos] = useState<OSServiceItem[]>(
     initialOS
       ? initialOS.servicos
-      : [{ id: 's-init', descricao: 'Diagnóstico e mão de obra geral', valor: 150 }]
+      : [
+          {
+            id: 's-init',
+            descricao: 'Diagnóstico e mão de obra geral',
+            valor: 150,
+          },
+        ]
   );
   const [novaDescServico, setNovaDescServico] = useState('');
   const [novoValorServico, setNovoValorServico] = useState('');
@@ -93,10 +162,91 @@ export function NewOSModal({
     [clients, clienteId]
   );
 
+  const resetQuickForm = () => {
+    setQNome('');
+    setQTelefone('');
+    setQDocumento('');
+    setQMarca('');
+    setQModelo('');
+    setQAno('2023');
+    setQPlaca('');
+    setQKm('');
+    setQuickMode('none');
+  };
+
+  const handleSaveQuickClient = () => {
+    if (!onQuickCreateClient) return;
+    if (!qNome.trim() || !qTelefone.trim()) {
+      setError('Informe ao menos Nome e Telefone do novo cliente.');
+      return;
+    }
+    if (!qMarca.trim() || !qModelo.trim() || normalizePlate(qPlaca).length < 7) {
+      setError('Informe Marca, Modelo e Placa Mercosul (7 caracteres).');
+      return;
+    }
+    const parsedYear = parseInt(qAno, 10) || 2023;
+    const parsedKm = Math.max(0, parseInt(qKm || '0', 10) || 0);
+
+    const created = onQuickCreateClient({
+      nome: qNome.trim(),
+      telefone: qTelefone.trim(),
+      documento: qDocumento.trim() || 'Não informado',
+      veiculos: [
+        {
+          id: `vei-${Date.now()}`,
+          marca: qMarca.trim(),
+          modelo: qModelo.trim(),
+          ano: parsedYear,
+          placa: normalizePlate(qPlaca),
+          kmAtual: parsedKm,
+        },
+      ],
+    });
+    setClienteId(created.id);
+    setVeiculoId(created.veiculos[0].id);
+    setKmEntrada(String(parsedKm));
+    setError('');
+    resetQuickForm();
+  };
+
+  const handleSaveQuickVehicle = () => {
+    if (!onQuickAddVehicle || !clienteId) return;
+    if (!qMarca.trim() || !qModelo.trim() || normalizePlate(qPlaca).length < 7) {
+      setError('Informe Marca, Modelo e Placa Mercosul (7 caracteres).');
+      return;
+    }
+    const parsedYear = parseInt(qAno, 10) || 2023;
+    const parsedKm = Math.max(0, parseInt(qKm || '0', 10) || 0);
+
+    const createdVehicle = onQuickAddVehicle(clienteId, {
+      marca: qMarca.trim(),
+      modelo: qModelo.trim(),
+      ano: parsedYear,
+      placa: normalizePlate(qPlaca),
+      kmAtual: parsedKm,
+    });
+    setVeiculoId(createdVehicle.id);
+    setKmEntrada(String(parsedKm));
+    setError('');
+    resetQuickForm();
+  };
+
   const handleClientChange = (newClientId: string) => {
     setClienteId(newClientId);
     const cli = clients.find((c) => c.id === newClientId);
-    setVeiculoId(cli?.veiculos[0]?.id ?? '');
+    const firstVei = cli?.veiculos[0];
+    setVeiculoId(firstVei?.id ?? '');
+    if (firstVei) {
+      setKmEntrada(String(firstVei.kmAtual));
+    }
+  };
+
+  const handleVehicleChange = (newVehicleId: string) => {
+    setVeiculoId(newVehicleId);
+    const vei = selectedClient?.veiculos.find((v) => v.id === newVehicleId);
+    if (vei) {
+      setKmEntrada(String(vei.kmAtual));
+    }
   };
 
   const handleAddService = () => {
@@ -115,6 +265,21 @@ export function NewOSModal({
     setNovoValorServico('');
   };
 
+  const handleAddQuickService = (preset: {
+    descricao: string;
+    valor: number;
+  }) => {
+    setError('');
+    setServicos((prev) => [
+      ...prev,
+      {
+        id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+        descricao: preset.descricao,
+        valor: preset.valor,
+      },
+    ]);
+  };
+
   const handleRemoveService = (id: string) => {
     setServicos((prev) => prev.filter((s) => s.id !== id));
   };
@@ -123,7 +288,7 @@ export function NewOSModal({
     const part = parts.find((p) => p.id === selectedPartId);
     const qty = parseInt(partQty, 10);
     if (!part || isNaN(qty) || qty <= 0) {
-      setError('Selecione uma peça e informe uma quantidade válida.');
+      setError('Selecione um item e informe uma quantidade válida.');
       return;
     }
 
@@ -167,12 +332,13 @@ export function NewOSModal({
   const { totalServicos, totalPecas, totalGeral } = calculateOSBreakdown({
     servicos,
     pecas: pecasOS,
+    desconto: initialOS?.desconto,
   });
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!clienteId || !veiculoId) {
-      setError('Selecione um cliente e um veículo.');
+      setError('Selecione ou cadastre um cliente e um veículo.');
       return;
     }
     if (!descricaoProblema.trim()) {
@@ -180,9 +346,11 @@ export function NewOSModal({
       return;
     }
     if (servicos.length === 0 && pecasOS.length === 0) {
-      setError('Adicione pelo menos um serviço ou peça à Ordem de Serviço.');
+      setError('Adicione pelo menos um serviço ou item à Ordem de Serviço.');
       return;
     }
+
+    const parsedKm = parseInt(kmEntrada, 10);
 
     const payload: Omit<ServiceOrder, 'id'> = {
       numero: initialOS ? initialOS.numero : nextNumber,
@@ -190,10 +358,16 @@ export function NewOSModal({
       veiculoId,
       mecanico,
       descricaoProblema: descricaoProblema.trim(),
-      status: initialOS ? initialOS.status : 'Aberta',
+      status: initialOS?.status === 'Fechada' ? 'Fechada' : statusInicial,
       dataAbertura: initialOS ? initialOS.dataAbertura : getTodayISO(),
+      dataPrevisaoEntrega: dataPrevisaoEntrega || undefined,
       dataFechamento: initialOS?.dataFechamento,
       formaPagamento: initialOS?.formaPagamento,
+      desconto: initialOS?.desconto,
+      garantiaDias: initialOS?.garantiaDias,
+      kmEntrada: !isNaN(parsedKm) && parsedKm >= 0 ? parsedKm : undefined,
+      nivelCombustivel,
+      observacoesEntrada: observacoesEntrada.trim() || undefined,
       servicos,
       pecas: pecasOS,
     };
@@ -203,18 +377,6 @@ export function NewOSModal({
     } else {
       onCreate(payload);
     }
-  };
-
-  const handleAddQuickService = (preset: { descricao: string; valor: number }) => {
-    setError('');
-    setServicos((prev) => [
-      ...prev,
-      {
-        id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        descricao: preset.descricao,
-        valor: preset.valor,
-      },
-    ]);
   };
 
   return (
@@ -230,8 +392,8 @@ export function NewOSModal({
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {isEditing
-                ? 'Atualize diagnóstico, mecânico, serviços ou peças desta OS'
-                : 'Preencha os dados do veículo, mão de obra e peças utilizadas'}
+                ? 'Atualize estágio, previsão, checklist, diagnóstico, serviços ou itens desta OS'
+                : 'Crie um Orçamento para aprovação ou já abra a OS direto para o pátio'}
             </p>
           </div>
           <button
@@ -252,12 +414,80 @@ export function NewOSModal({
             </div>
           )}
 
-          {/* Client, Vehicle, Mechanic */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Stage (Orçamento vs Aberta) + Delivery Forecast */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Cliente *
+                Etapa Inicial *
               </label>
+              <div className="grid grid-cols-2 gap-1.5 p-1 bg-slate-100 rounded-lg">
+                <button
+                  type="button"
+                  onClick={() => setStatusInicial('Orçamento')}
+                  className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                    statusInicial === 'Orçamento'
+                      ? 'bg-violet-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Orçamento (Aprovar)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setStatusInicial(
+                      initialOS &&
+                        initialOS.status !== 'Orçamento' &&
+                        initialOS.status !== 'Fechada'
+                        ? initialOS.status
+                        : 'Aberta'
+                    )
+                  }
+                  className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                    statusInicial !== 'Orçamento'
+                      ? 'bg-blue-600 text-white shadow-sm'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  OS Aprovada ({statusInicial !== 'Orçamento' ? statusInicial : 'Aberta'})
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <Calendar className="w-3.5 h-3.5 text-blue-600" />
+                Previsão de Entrega
+              </label>
+              <input
+                type="date"
+                value={dataPrevisaoEntrega}
+                onChange={(e) => setDataPrevisaoEntrega(e.target.value)}
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+          </div>
+
+          {/* Client, Vehicle, Mechanic + Quick inline create buttons */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  Cliente *
+                </label>
+                {onQuickCreateClient && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuickMode((m) => (m === 'client' ? 'none' : 'client'))
+                    }
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                  >
+                    <UserPlus className="w-3 h-3" />
+                    {quickMode === 'client' ? 'Fechar' : '+ Novo'}
+                  </button>
+                )}
+              </div>
               <select
                 value={clienteId}
                 onChange={(e) => handleClientChange(e.target.value)}
@@ -272,12 +502,28 @@ export function NewOSModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Veículo *
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  Veículo *
+                </label>
+                {onQuickAddVehicle && clienteId && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuickMode((m) =>
+                        m === 'vehicle' ? 'none' : 'vehicle'
+                      )
+                    }
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                  >
+                    <Car className="w-3 h-3" />
+                    {quickMode === 'vehicle' ? 'Fechar' : '+ Placa'}
+                  </button>
+                )}
+              </div>
               <select
                 value={veiculoId}
-                onChange={(e) => setVeiculoId(e.target.value)}
+                onChange={(e) => handleVehicleChange(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {selectedClient?.veiculos.map((v) => (
@@ -303,6 +549,174 @@ export function NewOSModal({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          {/* Inline Quick Client / Quick Vehicle Registration Panel */}
+          {quickMode !== 'none' && (
+            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-semibold text-blue-900">
+                  {quickMode === 'client'
+                    ? 'Cadastro Rápido de Novo Cliente + Veículo'
+                    : `Adicionar Novo Veículo para ${selectedClient?.nome ?? ''}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={resetQuickForm}
+                  className="text-xs text-slate-500 hover:text-slate-700"
+                >
+                  Cancelar
+                </button>
+              </div>
+
+              {quickMode === 'client' && (
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <input
+                    type="text"
+                    value={qNome}
+                    onChange={(e) => setQNome(e.target.value)}
+                    placeholder="Nome do cliente *"
+                    className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  />
+                  <input
+                    type="text"
+                    value={qTelefone}
+                    onChange={(e) => setQTelefone(e.target.value)}
+                    placeholder="WhatsApp (85) 99999-0000 *"
+                    className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  />
+                  <input
+                    type="text"
+                    value={qDocumento}
+                    onChange={(e) => setQDocumento(e.target.value)}
+                    placeholder="CPF / CNPJ (opcional)"
+                    className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <input
+                  type="text"
+                  value={qMarca}
+                  onChange={(e) => setQMarca(e.target.value)}
+                  placeholder="Marca *"
+                  className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                />
+                <input
+                  type="text"
+                  value={qModelo}
+                  onChange={(e) => setQModelo(e.target.value)}
+                  placeholder="Modelo *"
+                  className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                />
+                <input
+                  type="number"
+                  value={qAno}
+                  onChange={(e) => setQAno(e.target.value)}
+                  placeholder="Ano"
+                  className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                />
+                <input
+                  type="text"
+                  value={qPlaca}
+                  onChange={(e) => setQPlaca(normalizePlate(e.target.value))}
+                  placeholder="Placa *"
+                  maxLength={7}
+                  className="px-3 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  value={qKm}
+                  onChange={(e) => setQKm(e.target.value)}
+                  placeholder="KM Atual"
+                  className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                />
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={
+                    quickMode === 'client'
+                      ? handleSaveQuickClient
+                      : handleSaveQuickVehicle
+                  }
+                  className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
+                >
+                  {quickMode === 'client'
+                    ? 'Salvar e Selecionar Cliente'
+                    : 'Salvar e Selecionar Veículo'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Vehicle Entry Checklist */}
+          <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
+            <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+              <ClipboardCheck className="w-4 h-4 text-blue-600" />
+              <span>Checklist de Entrada do Veículo</span>
+              <span className="font-normal text-slate-500">
+                (atualiza automaticamente o KM no cadastro)
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                  Quilometragem de Entrada (KM)
+                </label>
+                <input
+                  type="number"
+                  min="0"
+                  value={kmEntrada}
+                  onChange={(e) => setKmEntrada(e.target.value)}
+                  placeholder="Ex.: 48500"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5 flex items-center gap-1.5">
+                  <Fuel className="w-3.5 h-3.5 text-slate-500" />
+                  Nível de Combustível
+                </label>
+                <div className="grid grid-cols-5 gap-1 p-1 bg-white border border-slate-200 rounded-lg">
+                  {FUEL_LEVELS.map((level) => {
+                    const active = nivelCombustivel === level;
+                    return (
+                      <button
+                        key={level}
+                        type="button"
+                        onClick={() => setNivelCombustivel(level)}
+                        className={`py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                          active
+                            ? 'bg-blue-600 text-white'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        {level}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Observações de Lataria / Pertences (opcional)
+              </label>
+              <input
+                type="text"
+                value={observacoesEntrada}
+                onChange={(e) => setObservacoesEntrada(e.target.value)}
+                placeholder="Ex.: Risco no para-lama traseiro, estepe conferido, chave reserva..."
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
             </div>
           </div>
 
@@ -396,7 +810,7 @@ export function NewOSModal({
           {/* Parts from Inventory */}
           <div className="border-t border-slate-200 pt-5">
             <h3 className="text-sm font-semibold text-slate-900 mb-3">
-              Peças do Estoque
+              Itens / Peças do Estoque
             </h3>
             <div className="flex flex-col sm:flex-row gap-2 mb-3">
               <select
@@ -429,7 +843,7 @@ export function NewOSModal({
                 className="px-3.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
               >
                 <Plus className="w-4 h-4" />
-                Incluir Peça
+                Incluir Item
               </button>
             </div>
 
@@ -456,7 +870,7 @@ export function NewOSModal({
                         type="button"
                         onClick={() => handleRemovePart(p.pecaId)}
                         className="text-slate-400 hover:text-red-600 transition-colors"
-                        aria-label="Remover peça"
+                        aria-label="Remover item"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -504,7 +918,11 @@ export function NewOSModal({
               type="submit"
               className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
             >
-              {isEditing ? 'Salvar Alterações da OS' : 'Abrir Ordem de Serviço'}
+              {isEditing
+                ? 'Salvar Alterações da OS'
+                : statusInicial === 'Orçamento'
+                  ? 'Salvar Orçamento'
+                  : 'Abrir Ordem de Serviço'}
             </button>
           </div>
         </form>
@@ -521,7 +939,12 @@ interface CloseOSModalProps {
   os: ServiceOrder;
   client?: Client;
   onClose: () => void;
-  onConfirm: (osId: string, paymentMethod: PaymentMethod) => void;
+  onConfirm: (
+    osId: string,
+    paymentMethod: PaymentMethod,
+    desconto: number,
+    garantiaDias: number
+  ) => void;
 }
 
 const PAYMENT_METHODS: PaymentMethod[] = [
@@ -531,6 +954,14 @@ const PAYMENT_METHODS: PaymentMethod[] = [
   'Dinheiro',
 ];
 
+const WARRANTY_OPTIONS = [
+  { label: 'Sem garantia', days: 0 },
+  { label: '30 dias', days: 30 },
+  { label: '60 dias', days: 60 },
+  { label: '90 dias (Padrão)', days: 90 },
+  { label: '180 dias', days: 180 },
+];
+
 export function CloseOSModal({
   os,
   client,
@@ -538,13 +969,34 @@ export function CloseOSModal({
   onConfirm,
 }: CloseOSModalProps) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('PIX');
+  const [discountMode, setDiscountMode] = useState<'valor' | 'percent'>('valor');
+  const [discountInput, setDiscountInput] = useState('');
+  const [garantiaDias, setGarantiaDias] = useState<number>(
+    os.garantiaDias ?? 90
+  );
+
   const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
-  const { totalServicos, totalPecas, totalGeral } = calculateOSBreakdown(os);
+  const { totalServicos, totalPecas, subtotal } = calculateOSBreakdown({
+    servicos: os.servicos,
+    pecas: os.pecas,
+    desconto: 0,
+  });
+
+  const parsedInput = Math.max(
+    0,
+    parseFloat((discountInput || '0').replace(',', '.')) || 0
+  );
+  const computedDiscount =
+    discountMode === 'percent'
+      ? Math.min(subtotal, (subtotal * Math.min(100, parsedInput)) / 100)
+      : Math.min(subtotal, parsedInput);
+
+  const totalFinal = Math.max(0, subtotal - computedDiscount);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
+      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <CheckCircle2 className="w-5 h-5" />
@@ -568,7 +1020,7 @@ export function CloseOSModal({
           </button>
         </div>
 
-        <div className="p-6 space-y-5">
+        <div className="overflow-y-auto p-6 space-y-5">
           {/* Totals summary */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-2 text-sm">
             <div className="flex justify-between text-slate-600">
@@ -583,11 +1035,88 @@ export function CloseOSModal({
                 {formatBRL(totalPecas)}
               </span>
             </div>
+            {computedDiscount > 0 && (
+              <div className="flex justify-between text-red-600">
+                <span>
+                  Desconto aplicado
+                  {discountMode === 'percent' && parsedInput > 0
+                    ? ` (${Math.min(100, parsedInput)}%)`
+                    : ''}
+                </span>
+                <span className="font-mono tabular-nums">
+                  - {formatBRL(computedDiscount)}
+                </span>
+              </div>
+            )}
             <div className="border-t border-slate-200 pt-2 flex justify-between items-center font-semibold text-slate-900">
               <span>Total a Receber</span>
               <span className="text-lg font-mono text-emerald-700 tabular-nums">
-                {formatBRL(totalGeral)}
+                {formatBRL(totalFinal)}
               </span>
+            </div>
+          </div>
+
+          {/* Discount & Warranty controls */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Desconto (opcional)
+              </label>
+              <div className="flex items-center gap-1.5">
+                <div className="flex p-0.5 bg-slate-100 border border-slate-200 rounded-lg shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDiscountMode('valor')}
+                    className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors ${
+                      discountMode === 'valor'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                  >
+                    R$
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscountMode('percent')}
+                    className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors inline-flex items-center ${
+                      discountMode === 'percent'
+                        ? 'bg-white text-slate-900 shadow-sm'
+                        : 'text-slate-500 hover:text-slate-800'
+                    }`}
+                    aria-label="Desconto em porcentagem"
+                  >
+                    <Percent className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  max={discountMode === 'percent' ? 100 : subtotal}
+                  value={discountInput}
+                  onChange={(e) => setDiscountInput(e.target.value)}
+                  placeholder="0,00"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5 flex items-center gap-1.5">
+                <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+                Prazo de Garantia
+              </label>
+              <select
+                value={garantiaDias}
+                onChange={(e) => setGarantiaDias(Number(e.target.value))}
+                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                {WARRANTY_OPTIONS.map((opt) => (
+                  <option key={opt.days} value={opt.days}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
@@ -624,7 +1153,7 @@ export function CloseOSModal({
             <p>
               • Lançar entrada de{' '}
               <strong className="font-mono tabular-nums">
-                {formatBRL(totalGeral)}
+                {formatBRL(totalFinal)}
               </strong>{' '}
               no Controle Financeiro ({paymentMethod}).
             </p>
@@ -634,7 +1163,13 @@ export function CloseOSModal({
                 <strong>
                   {os.pecas.reduce((acc, p) => acc + p.quantidade, 0)} unidade(s)
                 </strong>{' '}
-                de peças do Controle de Estoque.
+                de itens do Controle de Estoque.
+              </p>
+            )}
+            {garantiaDias > 0 && (
+              <p>
+                • Registrar garantia de <strong>{garantiaDias} dias</strong> no
+                recibo impresso.
               </p>
             )}
           </div>
@@ -649,7 +1184,14 @@ export function CloseOSModal({
             </button>
             <button
               type="button"
-              onClick={() => onConfirm(os.id, paymentMethod)}
+              onClick={() =>
+                onConfirm(
+                  os.id,
+                  paymentMethod,
+                  Number(computedDiscount.toFixed(2)),
+                  garantiaDias
+                )
+              }
               className="px-5 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
             >
               Confirmar Fechamento
@@ -669,21 +1211,58 @@ interface ReceiptModalProps {
   os: ServiceOrder;
   client?: Client;
   onClose: () => void;
+  onCopiedWhatsApp?: (osNumber: string) => void;
 }
 
-export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
+export function ReceiptModal({
+  os,
+  client,
+  onClose,
+  onCopiedWhatsApp,
+}: ReceiptModalProps) {
+  const [copied, setCopied] = useState(false);
   const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
-  const { totalServicos, totalPecas, totalGeral } = calculateOSBreakdown(os);
+  const { totalServicos, totalPecas, desconto, totalGeral } =
+    calculateOSBreakdown(os);
+
+  const handleCopyWhatsApp = async () => {
+    const message = buildWhatsAppOSMessage(os, client);
+    await copyTextToClipboard(message);
+    setCopied(true);
+    onCopiedWhatsApp?.(os.numero);
+    window.setTimeout(() => setCopied(false), 2500);
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4 print-only-container">
       <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden print-only-container">
         {/* Modal toolbar (hidden on print) */}
-        <div className="no-print px-6 py-3.5 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
+        <div className="no-print px-6 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-semibold text-slate-800">
             Resumo da Ordem de Serviço
           </span>
           <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={handleCopyWhatsApp}
+              className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+                copied
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
+                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+              }`}
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5" />
+                  Copiado!
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  Copiar p/ WhatsApp
+                </>
+              )}
+            </button>
             <button
               type="button"
               onClick={() => window.print()}
@@ -705,7 +1284,7 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
 
         {/* Printable Document Body */}
         <div className="overflow-y-auto p-8 space-y-6 text-slate-900">
-          {/* Header */}
+          {/* Header (preserves custom MVS Soluções Automotivas details) */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
             <div className="flex items-center gap-3">
               <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
@@ -728,7 +1307,9 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
               <div className="text-xs text-slate-500">
                 {os.status === 'Fechada'
                   ? 'RECIBO DE SERVIÇOS'
-                  : 'ORÇAMENTO / ORDEM DE SERVIÇO'}
+                  : os.status === 'Orçamento'
+                    ? 'ORÇAMENTO PARA APROVAÇÃO'
+                    : 'ORDEM DE SERVIÇO'}
               </div>
               <div className="text-xl font-bold font-mono text-blue-700 tabular-nums mt-0.5">
                 {os.numero}
@@ -767,15 +1348,22 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
               </p>
               <p className="text-xs text-slate-600 mt-0.5 font-mono tabular-nums">
                 Placa: {vehicle?.placa ?? '—'} · KM:{' '}
-                {vehicle ? `${formatNumberBR(vehicle.kmAtual)} km` : '—'}
+                {os.kmEntrada !== undefined
+                  ? `${formatNumberBR(os.kmEntrada)} km`
+                  : vehicle
+                    ? `${formatNumberBR(vehicle.kmAtual)} km`
+                    : '—'}
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
                 Mecânico: {os.mecanico}
+                {os.nivelCombustivel
+                  ? ` · Combustível: ${os.nivelCombustivel}`
+                  : ''}
               </p>
             </div>
           </div>
 
-          {/* Dates & Problem */}
+          {/* Dates, Checklist & Problem */}
           <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs space-y-2">
             <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
               <span>
@@ -784,6 +1372,14 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
                   {formatDateBR(os.dataAbertura)}
                 </strong>
               </span>
+              {os.dataPrevisaoEntrega && os.status !== 'Fechada' && (
+                <span>
+                  Previsão de Entrega:{' '}
+                  <strong className="font-mono text-slate-900 tabular-nums">
+                    {formatDateBR(os.dataPrevisaoEntrega)}
+                  </strong>
+                </span>
+              )}
               {os.dataFechamento && (
                 <span>
                   Fechamento:{' '}
@@ -801,12 +1397,20 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
                 </span>
               )}
             </div>
-            <div className="pt-1 border-t border-slate-200/80 text-slate-700">
+            <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
               <span className="font-semibold text-slate-900">
                 Relato / Diagnóstico:{' '}
               </span>
               {os.descricaoProblema}
             </div>
+            {os.observacoesEntrada && (
+              <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
+                <span className="font-semibold text-slate-900">
+                  Vistoria de Entrada:{' '}
+                </span>
+                {os.observacoesEntrada}
+              </div>
+            )}
           </div>
 
           {/* Services Table */}
@@ -843,7 +1447,7 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500">
-                    <th className="py-2 text-left font-medium">Peça</th>
+                    <th className="py-2 text-left font-medium">Item</th>
                     <th className="py-2 text-right font-medium">Qtd.</th>
                     <th className="py-2 text-right font-medium">Unitário</th>
                     <th className="py-2 text-right font-medium">Subtotal</th>
@@ -874,9 +1478,25 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
             </div>
           )}
 
-          {/* Totals */}
-          <div className="border-t border-slate-200 pt-4 flex justify-end">
-            <div className="w-full sm:w-64 space-y-1.5 text-sm">
+          {/* Totals & Warranty */}
+          <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+            <div className="flex-1">
+              {os.garantiaDias && os.garantiaDias > 0 ? (
+                <div className="inline-flex items-start gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
+                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                  <div>
+                    <span className="font-semibold text-slate-900">
+                      Garantia de {os.garantiaDias} dias
+                    </span>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Válida para os serviços executados e peças aplicadas nesta OS.
+                    </p>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="w-full sm:w-64 space-y-1.5 text-sm shrink-0">
               <div className="flex justify-between text-slate-600">
                 <span>Subtotal Serviços</span>
                 <span className="font-mono tabular-nums">
@@ -889,6 +1509,14 @@ export function ReceiptModal({ os, client, onClose }: ReceiptModalProps) {
                   {formatBRL(totalPecas)}
                 </span>
               </div>
+              {desconto > 0 && (
+                <div className="flex justify-between text-red-600">
+                  <span>Desconto</span>
+                  <span className="font-mono tabular-nums">
+                    - {formatBRL(desconto)}
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between items-center border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
                 <span>Total Geral</span>
                 <span className="font-mono tabular-nums text-blue-700">

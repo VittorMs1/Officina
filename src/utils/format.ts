@@ -1,4 +1,4 @@
-import { ServiceOrder } from '../types';
+import { Client, FinancialEntry, ServiceOrder, Vehicle } from '../types';
 
 const brlFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -30,19 +30,233 @@ export function getTodayISO(): string {
   return `${y}-${m}-${d}`;
 }
 
-export function calculateOSBreakdown(os: Pick<ServiceOrder, 'servicos' | 'pecas'>) {
+export function addDaysISO(offsetDays: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function calculateOSBreakdown(
+  os: Pick<ServiceOrder, 'servicos' | 'pecas' | 'desconto'>
+) {
   const totalServicos = os.servicos.reduce((sum, s) => sum + s.valor, 0);
   const totalPecas = os.pecas.reduce(
     (sum, p) => sum + p.quantidade * p.valorUnitario,
     0
   );
+  const subtotal = totalServicos + totalPecas;
+  const desconto = Math.min(Math.max(0, os.desconto ?? 0), subtotal);
   return {
     totalServicos,
     totalPecas,
-    totalGeral: totalServicos + totalPecas,
+    subtotal,
+    desconto,
+    totalGeral: subtotal - desconto,
   };
 }
 
 export function normalizePlate(raw: string): string {
   return raw.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 7);
+}
+
+export function getVehicleMaintenanceAlert(
+  vehicle: Vehicle
+): 'vencida' | 'proxima' | 'ok' | null {
+  if (!vehicle.proximaRevisaoKm && !vehicle.proximaRevisaoData) return null;
+  const today = getTodayISO();
+  const soonDate = addDaysISO(15);
+
+  const kmOverdue =
+    vehicle.proximaRevisaoKm !== undefined &&
+    vehicle.kmAtual >= vehicle.proximaRevisaoKm;
+  const dateOverdue =
+    Boolean(vehicle.proximaRevisaoData) &&
+    (vehicle.proximaRevisaoData as string) < today;
+
+  if (kmOverdue || dateOverdue) return 'vencida';
+
+  const kmSoon =
+    vehicle.proximaRevisaoKm !== undefined &&
+    vehicle.proximaRevisaoKm - vehicle.kmAtual <= 1000;
+  const dateSoon =
+    Boolean(vehicle.proximaRevisaoData) &&
+    (vehicle.proximaRevisaoData as string) <= soonDate;
+
+  if (kmSoon || dateSoon) return 'proxima';
+  return 'ok';
+}
+
+export function copyTextToClipboard(text: string): Promise<void> {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    return navigator.clipboard.writeText(text).catch(() => {
+      fallbackCopy(text);
+    });
+  }
+  fallbackCopy(text);
+  return Promise.resolve();
+}
+
+function fallbackCopy(text: string) {
+  const textarea = document.createElement('textarea');
+  textarea.value = text;
+  textarea.style.position = 'fixed';
+  textarea.style.opacity = '0';
+  document.body.appendChild(textarea);
+  textarea.select();
+  document.execCommand('copy');
+  document.body.removeChild(textarea);
+}
+
+export function buildWhatsAppOSMessage(
+  os: ServiceOrder,
+  client?: Client
+): string {
+  const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
+  const { totalServicos, totalPecas, subtotal, desconto, totalGeral } =
+    calculateOSBreakdown(os);
+
+  const titulo =
+    os.status === 'Fechada'
+      ? 'RECIBO DE SERVIÇOS'
+      : os.status === 'Orçamento'
+        ? 'ORÇAMENTO PARA APROVAÇÃO'
+        : 'ORDEM DE SERVIÇO';
+
+  const lines: string[] = [
+    `*MVS Soluções Automotivas*`,
+    `${titulo} — *${os.numero}*`,
+    `Data: ${formatDateBR(os.dataAbertura)}`,
+  ];
+
+  if (os.dataPrevisaoEntrega && os.status !== 'Fechada') {
+    lines.push(`Previsão de entrega: *${formatDateBR(os.dataPrevisaoEntrega)}*`);
+  }
+
+  lines.push(
+    ``,
+    `*Cliente:* ${client?.nome ?? '—'}`,
+    `*Veículo:* ${
+      vehicle
+        ? `${vehicle.marca} ${vehicle.modelo} (${vehicle.ano}) · Placa ${vehicle.placa}`
+        : '—'
+    }`
+  );
+
+  if (os.kmEntrada !== undefined || os.nivelCombustivel) {
+    const checkParts: string[] = [];
+    if (os.kmEntrada !== undefined) {
+      checkParts.push(`KM: ${formatNumberBR(os.kmEntrada)} km`);
+    }
+    if (os.nivelCombustivel) {
+      checkParts.push(`Combustível: ${os.nivelCombustivel}`);
+    }
+    lines.push(`*Entrada:* ${checkParts.join(' | ')}`);
+  }
+
+  lines.push(``, `*Diagnóstico / Serviço:*`, os.descricaoProblema);
+
+  if (os.servicos.length > 0) {
+    lines.push(``, `*Serviços (Mão de Obra):*`);
+    os.servicos.forEach((s) => {
+      lines.push(`• ${s.descricao}: ${formatBRL(s.valor)}`);
+    });
+  }
+
+  if (os.pecas.length > 0) {
+    lines.push(``, `*Peças e Insumos:*`);
+    os.pecas.forEach((p) => {
+      lines.push(
+        `• ${p.quantidade}x ${p.nome}: ${formatBRL(p.quantidade * p.valorUnitario)}`
+      );
+    });
+  }
+
+  lines.push(``, `Subtotal Serviços: ${formatBRL(totalServicos)}`);
+  if (totalPecas > 0) {
+    lines.push(`Subtotal Peças: ${formatBRL(totalPecas)}`);
+  }
+  if (desconto > 0) {
+    lines.push(`Subtotal: ${formatBRL(subtotal)}`);
+    lines.push(`Desconto: - ${formatBRL(desconto)}`);
+  }
+  lines.push(`*TOTAL: ${formatBRL(totalGeral)}*`);
+
+  if (os.formaPagamento) {
+    lines.push(`Forma de pagamento: ${os.formaPagamento}`);
+  }
+  if (os.garantiaDias && os.garantiaDias > 0) {
+    lines.push(
+      `Garantia: ${os.garantiaDias} dias sobre os serviços executados e peças aplicadas.`
+    );
+  }
+
+  lines.push(
+    ``,
+    `Araripe Macedo, 567 — Jóquei Clube | WhatsApp: (85) 92181-5134`
+  );
+
+  if (os.status === 'Orçamento') {
+    lines.push(`Podemos aprovar este orçamento para iniciar o serviço?`);
+  } else if (os.status !== 'Fechada') {
+    lines.push(`Qualquer dúvida estamos à disposição!`);
+  }
+
+  return lines.join('\n');
+}
+
+export function exportFinanceToCSV(entries: FinancialEntry[]): void {
+  const headers = [
+    'Data',
+    'Vencimento',
+    'Situação',
+    'Tipo',
+    'Categoria',
+    'Forma de Pagamento',
+    'OS',
+    'Descrição',
+    'Valor (R$)',
+  ];
+
+  const escapeCell = (val: string) => {
+    const clean = val.replace(/"/g, '""');
+    return `"${clean}"`;
+  };
+
+  const rows = entries.map((e) => [
+    formatDateBR(e.data),
+    e.dataVencimento ? formatDateBR(e.dataVencimento) : '',
+    e.status === 'Pago'
+      ? e.tipo === 'Entrada'
+        ? 'Recebido'
+        : 'Pago'
+      : 'Pendente',
+    e.tipo === 'Entrada' ? 'Entrada' : 'Saída',
+    e.categoria,
+    e.formaPagamento,
+    e.osNumero ?? '',
+    e.descricao,
+    (e.tipo === 'Entrada' ? e.valor : -e.valor).toFixed(2).replace('.', ','),
+  ]);
+
+  const csvContent =
+    '\uFEFF' +
+    [headers, ...rows]
+      .map((row) => row.map((cell) => escapeCell(cell)).join(';'))
+      .join('\n');
+
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.setAttribute(
+    'download',
+    `extrato-mvs-solucoes-${getTodayISO()}.csv`
+  );
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
 }
