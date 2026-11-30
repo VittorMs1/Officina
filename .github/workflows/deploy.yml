@@ -1,0 +1,10 @@
+name: Atualizar Vercel
+on:
+  push:
+    branches: [main]
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Disparar Deploy Hook
+        run: curl -X POST "https://api.vercel.com/v1/integrations/deploy/prj_fs4qaCvJrLQcUui7fGygp1dRSNDw/29uVeYimno"
