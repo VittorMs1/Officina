@@ -9,39 +9,20 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AuthUser, WorkshopProfile } from '../types';
-import { DATA_KEYS, readData } from '../data/dataStore';
-
-export interface StoredAccount {
-  id: string;
-  nome: string;
-  email: string;
-  senha: string;
-  cargo: AuthUser['cargo'];
-}
-
-/** First-access login for a new installation. */
-const DEFAULT_EMAIL = 'admin@gestorauto.com.br';
-const DEFAULT_PASSWORD = 'admin123';
-
-const DEFAULT_ACCOUNTS: StoredAccount[] = [
-  {
-    id: 'usr-admin',
-    nome: 'Administrador',
-    email: DEFAULT_EMAIL,
-    senha: DEFAULT_PASSWORD,
-    cargo: 'Administrador',
-  },
-];
-
-function loadAccounts(): StoredAccount[] {
-  const parsed = readData<StoredAccount[] | null>(DATA_KEYS.accounts, null);
-  return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_ACCOUNTS;
-}
+import {
+  AccountError,
+  authenticate,
+  DEFAULT_EMAIL,
+  DEFAULT_PASSWORD,
+  shouldShowDefaultCredentials,
+  toAuthUser,
+} from '../data/accounts';
 
 interface LoginViewProps {
   /** Shown in the side panel footer once the workshop fills its details. */
   workshop: WorkshopProfile;
-  onLoginSuccess: (user: AuthUser) => void;
+  /** `mustChangePassword` = temporary or factory password in use. */
+  onLoginSuccess: (user: AuthUser, mustChangePassword: boolean) => void;
 }
 
 export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
@@ -50,37 +31,32 @@ export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [showDefault] = useState(shouldShowDefaultCredentials);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError('');
     setInfo('');
 
-    const normalizedEmail = email.trim().toLowerCase();
-    if (!normalizedEmail || !senha.trim()) {
+    if (!email.trim() || !senha.trim()) {
       setError('Informe seu e-mail e senha para acessar o sistema.');
       return;
     }
 
-    const accounts = loadAccounts();
-    const match = accounts.find(
-      (acc) =>
-        acc.email.toLowerCase() === normalizedEmail && acc.senha === senha
-    );
-
-    if (!match) {
+    setSubmitting(true);
+    try {
+      const account = await authenticate(email, senha);
+      onLoginSuccess(toAuthUser(account), Boolean(account.trocarSenha));
+    } catch (err) {
+      setSubmitting(false);
       setError(
-        'E-mail ou senha inválidos. Verifique os dados informados e tente novamente.'
+        err instanceof AccountError
+          ? err.message
+          : 'Não foi possível entrar agora. Tente novamente.'
       );
-      return;
     }
-
-    onLoginSuccess({
-      id: match.id,
-      nome: match.nome,
-      email: match.email,
-      cargo: match.cargo,
-    });
   };
 
   const handleFillDefault = () => {
@@ -257,12 +233,14 @@ export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
 
               <button
                 type="submit"
-                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors flex items-center justify-center gap-2"
+                disabled={submitting}
+                className="w-full py-2.5 px-4 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-60 transition-colors flex items-center justify-center gap-2"
               >
                 <Lock className="w-4 h-4" />
-                Entrar no Painel
+                {submitting ? 'Entrando…' : 'Entrar no Painel'}
               </button>
 
+              {showDefault && (
               <div className="pt-3 border-t border-slate-100">
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-3">
                   <div className="text-[11px] text-slate-600 leading-relaxed">
@@ -281,6 +259,7 @@ export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
                   </button>
                 </div>
               </div>
+              )}
             </form>
           </div>
         </div>

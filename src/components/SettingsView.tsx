@@ -16,10 +16,12 @@ import {
   Sun,
   Trash2,
   Upload,
+  Users,
   Wallet,
   Wrench,
 } from 'lucide-react';
-import { SystemPreferences, WorkshopProfile } from '../types';
+import { AuthUser, SystemPreferences, WorkshopProfile } from '../types';
+import { UsersSection } from './UsersSection';
 import { formatBRL, formatDateBR, getTodayISO } from '../utils/format';
 import { getThemePref, setThemePref, subscribeTheme, ThemePref } from '../utils/theme';
 import { ForecastSettings } from '../utils/forecast';
@@ -38,10 +40,11 @@ import {
   summarizeBackup,
 } from '../data/dataStore';
 
-type SectionId = 'oficina' | 'aparencia' | 'operacao' | 'financeiro' | 'sistema';
+type SectionId = 'oficina' | 'usuarios' | 'aparencia' | 'operacao' | 'financeiro' | 'sistema';
 
 const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: LucideIcon }> = [
   { id: 'oficina', label: 'Oficina', hint: 'Nome, contato e logo', icon: Building2 },
+  { id: 'usuarios', label: 'Usuários', hint: 'Equipe e senhas', icon: Users },
   { id: 'aparencia', label: 'Aparência', hint: 'Tema claro ou escuro', icon: Palette },
   { id: 'operacao', label: 'Operação', hint: 'Comissão e garantia', icon: Wrench },
   { id: 'financeiro', label: 'Financeiro', hint: 'Caixa e previsão', icon: Wallet },
@@ -56,6 +59,8 @@ interface SettingsViewProps {
   preferences: SystemPreferences;
   onChangePreferences: (prefs: SystemPreferences) => void;
   onRequestResetDemo: () => void;
+  currentUser: AuthUser;
+  onCurrentUserUpdated: (user: AuthUser) => void;
 }
 
 /* ------------------------------- Shared bits ------------------------------ */
@@ -803,7 +808,7 @@ function AutoBackupsCard({
   return (
     <Card
       title="Backups automáticos"
-      description={`Todo dia, ao abrir o programa, ele guarda uma cópia sozinho. Ficam as últimas ${
+      description={`O programa guarda sozinho uma cópia por dia (atualizada de hora em hora e ao fechar). Ficam as últimas ${
         desktop?.AUTO_BACKUP_KEEP ?? 30
       }.`}
       footer={
@@ -837,6 +842,11 @@ function AutoBackupsCard({
                       {iso === todayISO && (
                         <span className="ml-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
                           hoje
+                        </span>
+                      )}
+                      {desktop?.isSafetyBackup(b.fileName) && (
+                        <span className="ml-2 text-[11px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 rounded px-1.5 py-0.5">
+                          antes de restaurar · {desktop.safetyBackupTime(b.fileName)}
                         </span>
                       )}
                     </div>
@@ -927,6 +937,11 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
     if (!pending) return;
     setRestoring(true);
     try {
+      if (isDesktop) {
+        // Keep the current data apart so a wrong restore can be undone.
+        const desktop = await import('../data/desktop');
+        await desktop.saveSafetyBackup();
+      }
       await restoreBackup(pending.backup);
       window.location.reload();
     } catch {
@@ -1023,7 +1038,9 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
             `: ${pending.summary.ordens} OS, ${pending.summary.clientes} clientes, ` +
             `${pending.summary.pecas} itens de estoque e ${pending.summary.lancamentos} lançamentos. ` +
             'Todos os dados atuais serão substituídos e você precisará entrar novamente. ' +
-            'Se quiser, cancele e baixe um backup dos dados atuais antes.'
+            (isDesktop
+              ? 'Antes disso, o programa guarda uma cópia dos dados atuais em Backups automáticos (marcada "antes de restaurar").'
+              : 'Se quiser, cancele e baixe um backup dos dados atuais antes.')
           }
           confirmLabel={restoring ? 'Restaurando…' : 'Substituir dados'}
           onCancel={() => !restoring && setPending(null)}
@@ -1109,6 +1126,12 @@ export function SettingsView(props: SettingsViewProps) {
 
         {section === 'oficina' && (
           <WorkshopSection workshop={props.workshop} onSave={props.onSaveWorkshop} />
+        )}
+        {section === 'usuarios' && (
+          <UsersSection
+            currentUser={props.currentUser}
+            onCurrentUserUpdated={props.onCurrentUserUpdated}
+          />
         )}
         {section === 'aparencia' && <AppearanceSection />}
         {section === 'operacao' && (

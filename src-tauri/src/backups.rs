@@ -52,8 +52,9 @@ fn auto_backup_files(dir: &PathBuf) -> Result<Vec<String>, String> {
   Ok(names)
 }
 
-/// Grava o backup do dia se ainda não existir e apaga os excedentes.
-/// Retorna `true` quando um arquivo novo foi criado.
+/// Grava (ou atualiza) o backup do dia e apaga os excedentes.
+/// Os backups de dias anteriores nunca são alterados.
+/// Retorna `true` quando o arquivo do dia foi criado agora (não existia).
 #[tauri::command]
 pub fn save_auto_backup(
   app: AppHandle,
@@ -64,16 +65,12 @@ pub fn save_auto_backup(
   validate_name(&file_name)?;
   let dir = backups_dir(&app)?;
   let path = dir.join(&file_name);
+  let created = !path.exists();
 
-  let created = if path.exists() {
-    false
-  } else {
-    // Grava num temporário e renomeia: nunca deixa um backup pela metade.
-    let tmp = dir.join(format!("{file_name}.tmp"));
-    fs::write(&tmp, contents.as_bytes()).map_err(|e| format!("falha ao gravar o backup: {e}"))?;
-    fs::rename(&tmp, &path).map_err(|e| format!("falha ao finalizar o backup: {e}"))?;
-    true
-  };
+  // Grava num temporário e renomeia: nunca deixa um backup pela metade.
+  let tmp = dir.join(format!("{file_name}.tmp"));
+  fs::write(&tmp, contents.as_bytes()).map_err(|e| format!("falha ao gravar o backup: {e}"))?;
+  fs::rename(&tmp, &path).map_err(|e| format!("falha ao finalizar o backup: {e}"))?;
 
   for old in auto_backup_files(&dir)?.into_iter().skip(keep.max(1)) {
     let _ = fs::remove_file(dir.join(old));

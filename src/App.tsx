@@ -58,6 +58,8 @@ import { ConfirmDialog } from './components/ConfirmDialog';
 import { ThemeToggle } from './components/ThemeToggle';
 import { SettingsView } from './components/SettingsView';
 import { UpdateNotice } from './components/UpdateNotice';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { findAccount, isActive, toAuthUser } from './data/accounts';
 import {
   DATA_KEYS,
   isDesktopApp,
@@ -155,10 +157,23 @@ const EMPTY_WORKSHOP: WorkshopProfile = {
 };
 
 export default function App() {
-  // Local operator auth session
-  const [authUser, setAuthUser] = useState<AuthUser | null>(() =>
-    readData<AuthUser | null>(DATA_KEYS.session, null)
+  // Local operator auth session. A saved session only survives if its account
+  // still exists and is active (it may have been deactivated or restored away).
+  const [authUser, setAuthUser] = useState<AuthUser | null>(() => {
+    const session = readData<AuthUser | null>(DATA_KEYS.session, null);
+    if (!session) return null;
+    const account = findAccount(session.id);
+    return account && isActive(account) ? toAuthUser(account) : null;
+  });
+  // Temporary/factory password in use: a new one must be chosen before working.
+  const [mustChangePassword, setMustChangePassword] = useState<boolean>(() =>
+    authUser ? Boolean(findAccount(authUser.id)?.trocarSenha) : false
   );
+
+  const handleSignOut = () => {
+    setAuthUser(null);
+    setMustChangePassword(false);
+  };
 
   const [activeModule, setActiveModule] = useState<ModuleId>('ordens');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -308,8 +323,9 @@ export default function App() {
     return (
       <LoginView
         workshop={workshop}
-        onLoginSuccess={(user) => {
+        onLoginSuccess={(user, mustChange) => {
           setAuthUser(user);
+          setMustChangePassword(mustChange);
           setActiveModule('ordens');
         }}
       />
@@ -902,7 +918,7 @@ export default function App() {
           </div>
           <button
             type="button"
-            onClick={() => setAuthUser(null)}
+            onClick={handleSignOut}
             className="p-1.5 text-slate-400 hover:text-white hover:bg-slate-800 rounded-lg transition-colors shrink-0"
             title="Sair do sistema"
             aria-label="Sair do sistema"
@@ -1080,6 +1096,8 @@ export default function App() {
               preferences={preferences}
               onChangePreferences={setPreferences}
               onRequestResetDemo={() => setConfirmResetOpen(true)}
+              currentUser={authUser}
+              onCurrentUserUpdated={setAuthUser}
             />
           )}
         </main>
@@ -1145,6 +1163,18 @@ export default function App() {
           confirmLabel={USE_SAMPLE_DATA ? 'Restaurar Dados' : 'Apagar Tudo'}
           onCancel={() => setConfirmResetOpen(false)}
           onConfirm={handleResetDemoData}
+        />
+      )}
+
+      {mustChangePassword && (
+        <ChangePasswordModal
+          userId={authUser.id}
+          forced
+          onDone={() => {
+            setMustChangePassword(false);
+            pushToast('Senha criada', 'Use a nova senha nos próximos acessos.', 'success');
+          }}
+          onSignOut={handleSignOut}
         />
       )}
 

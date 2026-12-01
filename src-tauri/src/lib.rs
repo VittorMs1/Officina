@@ -1,5 +1,6 @@
 mod backups;
 
+use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 /// Banco local da oficina. O arquivo fica na pasta de dados do app:
@@ -24,6 +25,15 @@ fn migrations() -> Vec<Migration> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
   tauri::Builder::default()
+    // Deve ser o primeiro plugin: abrir o programa de novo só traz a janela já
+    // aberta para frente. Duas cópias no mesmo banco poderiam sobrescrever dados.
+    .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+      if let Some(window) = app.get_webview_window("main") {
+        let _ = window.unminimize();
+        let _ = window.show();
+        let _ = window.set_focus();
+      }
+    }))
     .plugin(
       tauri_plugin_sql::Builder::default()
         .add_migrations(DATABASE_URL, migrations())
