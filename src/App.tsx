@@ -11,7 +11,6 @@ import {
   Plus,
   RotateCcw,
   Users,
-  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -683,9 +682,11 @@ export default function App() {
       {/* Brand Header */}
       <div className="h-16 px-6 flex items-center justify-between border-b border-slate-800 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
-            <Wrench className="w-4 h-4" />
-          </div>
+          <img
+            src="/assets/brand/mvs-simbolo.png"
+            alt=""
+            className="w-8 h-8 rounded-lg shrink-0 ring-1 ring-white/10"
+          />
           <span className="text-sm font-bold font-display tracking-tight text-white leading-tight">
             MVS Soluções Automotivas
           </span>

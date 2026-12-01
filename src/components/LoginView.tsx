@@ -1,13 +1,11 @@
 import React, { useState } from 'react';
 import {
   AlertCircle,
-  CheckCircle2,
   Eye,
   EyeOff,
   Lock,
   Mail,
   ShieldCheck,
-  Wrench,
 } from 'lucide-react';
 import { AuthUser } from '../types';
 
@@ -95,83 +93,17 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
   };
 
   return (
-    <div className="min-h-screen flex bg-slate-50 text-slate-900">
-      {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:w-[44%] xl:w-[42%] bg-slate-900 text-slate-100 flex-col justify-between p-12 border-r border-slate-800">
-        <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-lg font-bold font-display tracking-tight text-white">
-                MVS Soluções Automotivas
-              </div>
-              <div className="text-xs text-slate-400">
-                Sistema de Gestão Operacional
-              </div>
-            </div>
-          </div>
+    <div className="relative min-h-screen overflow-hidden bg-black text-slate-900">
+      {/* Logo oficial como plano de fundo (fundo preto da imagem se funde à página) */}
+      <div
+        aria-hidden="true"
+        className="login-brand-bg absolute inset-0 pointer-events-none"
+      />
 
-          <div className="mt-16 max-w-md space-y-5">
-            <h1 className="text-3xl font-bold font-display tracking-tight text-white leading-tight">
-              Controle completo do pátio, estoque e caixa em um só lugar.
-            </h1>
-            <p className="text-sm text-slate-400 leading-relaxed">
-              Gerencie orçamentos, ordens de serviço com checklist de entrada,
-              reposição de estoque, contas a pagar e receber e comissões da
-              equipe com salvamento automático.
-            </p>
-
-            <div className="pt-4 space-y-3 text-xs text-slate-300">
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>
-                  Orçamentos, previsão de entrega e envio rápido para WhatsApp
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>
-                  Baixa automática de estoque e integração direta com o caixa
-                </span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-blue-400 shrink-0" />
-                <span>
-                  Dados salvos automaticamente sem perda ao fechar ou atualizar
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="pt-8 border-t border-slate-800 text-xs text-slate-400 space-y-1">
-          <div className="font-semibold text-slate-200">
-            MVS Soluções Automotivas
-          </div>
-          <div>Araripe Macedo, 567 — Jóquei Clube · CNPJ: 46.215.635/0001-07</div>
-          <div>Tel./WhatsApp: (85) 92181-5134</div>
-        </div>
-      </aside>
-
-      {/* Right Auth Form Panel */}
-      <main className="flex-1 flex items-center justify-center p-6 sm:p-10">
+      {/* Login card: abaixo da logo em telas menores, à direita em telas largas */}
+      <main className="relative min-h-screen flex flex-col items-center px-4 pt-[200px] pb-24 xl:pt-0 xl:pb-0 xl:justify-center xl:items-end xl:pr-[8vw]">
         <div className="w-full max-w-md space-y-6">
-          {/* Mobile Brand Header */}
-          <div className="lg:hidden flex items-center gap-3 justify-center">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-base font-bold font-display text-slate-900">
-                MVS Soluções Automotivas
-              </div>
-              <div className="text-xs text-slate-500">Gestão Operacional</div>
-            </div>
-          </div>
-
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
+          <div className="bg-white rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
             <div className="px-6 pt-6 pb-4 border-b border-slate-100">
               <h2 className="text-lg font-bold font-display text-slate-900">
                 Acesso ao Sistema
@@ -272,6 +204,11 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
           </div>
         </div>
       </main>
+
+      <footer className="absolute bottom-0 inset-x-0 px-6 py-4 text-[11px] text-slate-500 text-center xl:text-left xl:px-[4vw]">
+        Araripe Macedo, 567 — Jóquei Clube · CNPJ 46.215.635/0001-07 ·
+        Tel./WhatsApp (85) 92181-5134
+      </footer>
     </div>
   );
 }

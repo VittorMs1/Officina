@@ -49,3 +49,18 @@
     overflow: visible !important;
   }
 }
+
+/* Login: logo oficial MVS como plano de fundo */
+.login-brand-bg {
+  background-image: url('/assets/brand/mvs-logo.png');
+  background-repeat: no-repeat;
+  background-size: min(520px, 125vw) auto;
+  background-position: center -150px;
+}
+
+@media (min-width: 1280px) {
+  .login-brand-bg {
+    background-size: min(58vw, 900px) auto;
+    background-position: left 4vw center;
+  }
+}

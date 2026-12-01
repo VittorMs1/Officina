@@ -15,7 +15,6 @@ import {
   ShieldCheck,
   Trash2,
   UserPlus,
-  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -1287,9 +1286,11 @@ export function ReceiptModal({
           {/* Header (preserves custom MVS Soluções Automotivas details) */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-                <Wrench className="w-5 h-5" />
-              </div>
+              <img
+                src="/assets/brand/mvs-simbolo.png"
+                alt="MVS Soluções Automotivas"
+                className="w-14 h-14 rounded-lg shrink-0"
+              />
               <div>
                 <h1 className="text-lg font-bold font-display tracking-tight text-slate-900">
                   MVS Soluções Automotivas
