@@ -81,7 +81,7 @@ export function InventoryView({
     <div className="space-y-5">
       {/* Live Inventory Value Summary Cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-slate-600">
               Total em Estoque
@@ -98,7 +98,7 @@ export function InventoryView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-slate-600">
               Valor Total em Estoque (Custo)
@@ -115,7 +115,7 @@ export function InventoryView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-2">
             <span className="text-sm font-medium text-slate-600">
               Valor Potencial de Venda
@@ -134,7 +134,7 @@ export function InventoryView({
       </div>
 
       {/* Search + Filter Toolbar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-surface border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -142,7 +142,7 @@ export function InventoryView({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Buscar item por código, nome ou categoria..."
-            className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+            className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-surface focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
           />
         </div>
 
@@ -152,7 +152,7 @@ export function InventoryView({
             onClick={() => setStockFilter('todos')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               stockFilter === 'todos'
-                ? 'bg-white text-slate-900 shadow-sm'
+                ? 'bg-surface text-slate-900 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -166,7 +166,7 @@ export function InventoryView({
             onClick={() => setStockFilter('baixo')}
             className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
               stockFilter === 'baixo'
-                ? 'bg-white text-red-700 shadow-sm'
+                ? 'bg-surface text-red-700 shadow-sm'
                 : 'text-slate-600 hover:text-slate-900'
             }`}
           >
@@ -179,7 +179,7 @@ export function InventoryView({
       </div>
 
       {/* Items Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
         {filteredParts.length === 0 ? (
           <div className="p-12 text-center">
             <Package className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -245,7 +245,7 @@ export function InventoryView({
                               type="button"
                               onClick={() => onAdjustQuantity(part.id, -1)}
                               disabled={part.quantidade === 0}
-                              className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
+                              className="w-7 h-7 rounded-md border border-slate-200 bg-surface text-slate-600 hover:bg-slate-100 disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center transition-colors"
                               aria-label={`Diminuir quantidade de ${part.nome}`}
                             >
                               <Minus className="w-3.5 h-3.5" />
@@ -264,7 +264,7 @@ export function InventoryView({
                             <button
                               type="button"
                               onClick={() => onAdjustQuantity(part.id, 1)}
-                              className="w-7 h-7 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
+                              className="w-7 h-7 rounded-md border border-slate-200 bg-surface text-slate-600 hover:bg-slate-100 flex items-center justify-center transition-colors"
                               aria-label={`Aumentar quantidade de ${part.nome}`}
                             >
                               <Plus className="w-3.5 h-3.5" />
@@ -468,8 +468,8 @@ function RestockModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
@@ -552,7 +552,7 @@ function RestockModal({
                     e.target.value as FinancialEntry['formaPagamento']
                   )
                 }
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 <option value="PIX">PIX</option>
                 <option value="Boleto">Boleto</option>
@@ -600,7 +600,7 @@ function RestockModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>
@@ -695,8 +695,8 @@ function PartFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">{title}</h2>
           <button
@@ -737,7 +737,7 @@ function PartFormModal({
               <select
                 value={categoria}
                 onChange={(e) => setCategoria(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {PART_CATEGORIES.map((cat) => (
                   <option key={cat} value={cat}>
@@ -843,7 +843,7 @@ function PartFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>

@@ -123,7 +123,7 @@ export function ClientsView({
   return (
     <div className="space-y-5">
       {/* Search + Maintenance Reminder Filter Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-surface border border-slate-200 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
@@ -131,7 +131,7 @@ export function ClientsView({
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             placeholder="Buscar cliente por nome, CPF/CNPJ, modelo ou placa..."
-            className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
+            className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-surface focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600 transition-colors"
           />
         </div>
 
@@ -142,7 +142,7 @@ export function ClientsView({
               onClick={() => setMaintenanceFilter('todos')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                 maintenanceFilter === 'todos'
-                  ? 'bg-white text-slate-900 shadow-sm'
+                  ? 'bg-surface text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -156,7 +156,7 @@ export function ClientsView({
               onClick={() => setMaintenanceFilter('revisao')}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 maintenanceFilter === 'revisao'
-                  ? 'bg-white text-amber-700 shadow-sm'
+                  ? 'bg-surface text-amber-700 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -176,7 +176,7 @@ export function ClientsView({
       </div>
 
       {/* Clients Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
         {filteredClients.length === 0 ? (
           <div className="p-12 text-center">
             <Users className="w-10 h-10 text-slate-300 mx-auto mb-3" />
@@ -289,7 +289,7 @@ export function ClientsView({
                           <button
                             type="button"
                             onClick={() => setSelectedClientId(client.id)}
-                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-surface border border-slate-200 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                           >
                             Histórico
                             <ChevronRight className="w-3.5 h-3.5" />
@@ -430,8 +430,8 @@ function ClientDetailModal({
   onOpenReceipt: (os: ServiceOrder) => void;
 }) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-start justify-between gap-4">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
@@ -459,7 +459,7 @@ function ClientDetailModal({
             <button
               type="button"
               onClick={onEdit}
-              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+              className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-surface border border-slate-200 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
               <Edit3 className="w-3.5 h-3.5" />
               Editar Cliente
@@ -508,7 +508,7 @@ function ClientDetailModal({
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-lg bg-white border border-slate-200 text-blue-600 flex items-center justify-center shrink-0">
+                        <div className="w-8 h-8 rounded-lg bg-surface border border-slate-200 text-blue-600 flex items-center justify-center shrink-0">
                           <Car className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
@@ -520,7 +520,7 @@ function ClientDetailModal({
                           </div>
                         </div>
                       </div>
-                      <span className="font-mono text-xs font-semibold text-slate-800 bg-white border border-slate-300 px-2 py-0.5 rounded shrink-0">
+                      <span className="font-mono text-xs font-semibold text-slate-800 bg-surface border border-slate-300 px-2 py-0.5 rounded shrink-0">
                         {v.placa}
                       </span>
                     </div>
@@ -558,7 +558,7 @@ function ClientDetailModal({
                       <button
                         type="button"
                         onClick={() => onEditVehicle(v)}
-                        className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-white border border-slate-200 rounded-md hover:bg-slate-100 inline-flex items-center gap-1"
+                        className="px-2.5 py-1 text-[11px] font-medium text-slate-700 bg-surface border border-slate-200 rounded-md hover:bg-slate-100 inline-flex items-center gap-1"
                       >
                         <Edit3 className="w-3 h-3" />
                         Editar / Revisão
@@ -626,7 +626,7 @@ function ClientDetailModal({
                         <button
                           type="button"
                           onClick={() => onOpenReceipt(os)}
-                          className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1"
+                          className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-surface border border-slate-200 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1"
                         >
                           <FileText className="w-3.5 h-3.5" />
                           Recibo
@@ -711,8 +711,8 @@ function NewClientModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
@@ -875,7 +875,7 @@ function NewClientModal({
                   value={proximaRevisaoKm}
                   onChange={(e) => setProximaRevisaoKm(e.target.value)}
                   placeholder="Ex.: 55000"
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
               <div>
@@ -886,7 +886,7 @@ function NewClientModal({
                   type="date"
                   value={proximaRevisaoData}
                   onChange={(e) => setProximaRevisaoData(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
             </div>
@@ -896,7 +896,7 @@ function NewClientModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>
@@ -949,8 +949,8 @@ function EditClientModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">
             Editar Dados do Cliente
@@ -1024,7 +1024,7 @@ function EditClientModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>
@@ -1105,8 +1105,8 @@ function VehicleFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 className="text-base font-semibold text-slate-900">{title}</h2>
@@ -1211,7 +1211,7 @@ function VehicleFormModal({
                   value={proximaRevisaoKm}
                   onChange={(e) => setProximaRevisaoKm(e.target.value)}
                   placeholder="Ex.: 60000"
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
               <div>
@@ -1222,7 +1222,7 @@ function VehicleFormModal({
                   type="date"
                   value={proximaRevisaoData}
                   onChange={(e) => setProximaRevisaoData(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
             </div>
@@ -1232,7 +1232,7 @@ function VehicleFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>

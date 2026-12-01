@@ -379,8 +379,8 @@ export function NewOSModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
             <h2 className="text-lg font-semibold text-slate-900">
@@ -462,7 +462,7 @@ export function NewOSModal({
                 type="date"
                 value={dataPrevisaoEntrega}
                 onChange={(e) => setDataPrevisaoEntrega(e.target.value)}
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
           </div>
@@ -490,7 +490,7 @@ export function NewOSModal({
               <select
                 value={clienteId}
                 onChange={(e) => handleClientChange(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
@@ -523,7 +523,7 @@ export function NewOSModal({
               <select
                 value={veiculoId}
                 onChange={(e) => handleVehicleChange(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {selectedClient?.veiculos.map((v) => (
                   <option key={v.id} value={v.id}>
@@ -540,7 +540,7 @@ export function NewOSModal({
               <select
                 value={mecanico}
                 onChange={(e) => setMecanico(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {MECHANICS.map((m) => (
                   <option key={m} value={m}>
@@ -576,21 +576,21 @@ export function NewOSModal({
                     value={qNome}
                     onChange={(e) => setQNome(e.target.value)}
                     placeholder="Nome do cliente *"
-                    className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <input
                     type="text"
                     value={qTelefone}
                     onChange={(e) => setQTelefone(e.target.value)}
                     placeholder="WhatsApp (85) 99999-0000 *"
-                    className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <input
                     type="text"
                     value={qDocumento}
                     onChange={(e) => setQDocumento(e.target.value)}
                     placeholder="CPF / CNPJ (opcional)"
-                    className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                 </div>
               )}
@@ -601,21 +601,21 @@ export function NewOSModal({
                   value={qMarca}
                   onChange={(e) => setQMarca(e.target.value)}
                   placeholder="Marca *"
-                  className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                 />
                 <input
                   type="text"
                   value={qModelo}
                   onChange={(e) => setQModelo(e.target.value)}
                   placeholder="Modelo *"
-                  className="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                 />
                 <input
                   type="number"
                   value={qAno}
                   onChange={(e) => setQAno(e.target.value)}
                   placeholder="Ano"
-                  className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                 />
                 <input
                   type="text"
@@ -623,7 +623,7 @@ export function NewOSModal({
                   onChange={(e) => setQPlaca(normalizePlate(e.target.value))}
                   placeholder="Placa *"
                   maxLength={7}
-                  className="px-3 py-1.5 text-xs font-mono uppercase bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="px-3 py-1.5 text-xs font-mono uppercase bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                 />
                 <input
                   type="number"
@@ -631,7 +631,7 @@ export function NewOSModal({
                   value={qKm}
                   onChange={(e) => setQKm(e.target.value)}
                   placeholder="KM Atual"
-                  className="px-3 py-1.5 text-xs font-mono bg-white border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                 />
               </div>
 
@@ -674,7 +674,7 @@ export function NewOSModal({
                   value={kmEntrada}
                   onChange={(e) => setKmEntrada(e.target.value)}
                   placeholder="Ex.: 48500"
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
 
@@ -683,7 +683,7 @@ export function NewOSModal({
                   <Fuel className="w-3.5 h-3.5 text-slate-500" />
                   Nível de Combustível
                 </label>
-                <div className="grid grid-cols-5 gap-1 p-1 bg-white border border-slate-200 rounded-lg">
+                <div className="grid grid-cols-5 gap-1 p-1 bg-surface border border-slate-200 rounded-lg">
                   {FUEL_LEVELS.map((level) => {
                     const active = nivelCombustivel === level;
                     return (
@@ -714,7 +714,7 @@ export function NewOSModal({
                 value={observacoesEntrada}
                 onChange={(e) => setObservacoesEntrada(e.target.value)}
                 placeholder="Ex.: Risco no para-lama traseiro, estepe conferido, chave reserva..."
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
           </div>
@@ -729,7 +729,7 @@ export function NewOSModal({
               value={descricaoProblema}
               onChange={(e) => setDescricaoProblema(e.target.value)}
               placeholder="Ex.: Barulho na suspensão dianteira ao passar em lombadas, revisão periódica..."
-              className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
             />
           </div>
 
@@ -815,7 +815,7 @@ export function NewOSModal({
               <select
                 value={selectedPartId}
                 onChange={(e) => setSelectedPartId(e.target.value)}
-                className="flex-1 px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="flex-1 px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {parts.map((p) => (
                   <option
@@ -909,7 +909,7 @@ export function NewOSModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 transition-colors"
             >
               Cancelar
             </button>
@@ -993,8 +993,8 @@ export function CloseOSModal({
   const totalFinal = Math.max(0, subtotal - computedDiscount);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-lg max-h-[92vh] flex flex-col overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
@@ -1068,7 +1068,7 @@ export function CloseOSModal({
                     onClick={() => setDiscountMode('valor')}
                     className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors ${
                       discountMode === 'valor'
-                        ? 'bg-white text-slate-900 shadow-sm'
+                        ? 'bg-surface text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
                     }`}
                   >
@@ -1079,7 +1079,7 @@ export function CloseOSModal({
                     onClick={() => setDiscountMode('percent')}
                     className={`px-2 py-1.5 text-xs font-semibold rounded-md transition-colors inline-flex items-center ${
                       discountMode === 'percent'
-                        ? 'bg-white text-slate-900 shadow-sm'
+                        ? 'bg-surface text-slate-900 shadow-sm'
                         : 'text-slate-500 hover:text-slate-800'
                     }`}
                     aria-label="Desconto em porcentagem"
@@ -1108,7 +1108,7 @@ export function CloseOSModal({
               <select
                 value={garantiaDias}
                 onChange={(e) => setGarantiaDias(Number(e.target.value))}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {WARRANTY_OPTIONS.map((opt) => (
                   <option key={opt.days} value={opt.days}>
@@ -1135,7 +1135,7 @@ export function CloseOSModal({
                     className={`px-3.5 py-2.5 rounded-lg border text-sm font-medium transition-colors flex items-center gap-2 ${
                       active
                         ? 'bg-blue-50 border-blue-600 text-blue-700'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                        : 'bg-surface border-slate-200 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
                     <CreditCard className="w-4 h-4 shrink-0" />
@@ -1177,7 +1177,7 @@ export function CloseOSModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>
@@ -1233,8 +1233,8 @@ export function ReceiptModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4 print-only-container">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden print-only-container">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4 print-only-container">
+      <div className="theme-original bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden print-only-container">
         {/* Modal toolbar (hidden on print) */}
         <div className="no-print px-6 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
           <span className="text-sm font-semibold text-slate-800">
@@ -1247,7 +1247,7 @@ export function ReceiptModal({
               className={`px-3 py-1.5 text-xs font-medium rounded-lg border transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
                 copied
                   ? 'bg-emerald-50 text-emerald-700 border-emerald-300'
-                  : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'
+                  : 'bg-surface text-slate-700 border-slate-300 hover:bg-slate-100'
               }`}
             >
               {copied ? (

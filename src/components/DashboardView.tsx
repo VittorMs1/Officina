@@ -318,7 +318,7 @@ export function DashboardView({
   return (
     <div className="space-y-6">
       {/* Period Selector Header Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-surface border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-sm">
           <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
           <span className="font-semibold text-slate-900">
@@ -334,7 +334,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('ordens')}
-          className="text-left bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-300 transition-colors"
+          className="text-left bg-surface border border-slate-200 rounded-xl p-5 hover:border-blue-300 transition-colors"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
@@ -358,7 +358,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('ordens')}
-          className="text-left bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-300 transition-colors"
+          className="text-left bg-surface border border-slate-200 rounded-xl p-5 hover:border-blue-300 transition-colors"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
@@ -379,7 +379,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('financeiro')}
-          className="text-left bg-white border border-slate-200 rounded-xl p-5 hover:border-blue-300 transition-colors"
+          className="text-left bg-surface border border-slate-200 rounded-xl p-5 hover:border-blue-300 transition-colors"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
@@ -409,7 +409,7 @@ export function DashboardView({
         <button
           type="button"
           onClick={() => onNavigate('estoque')}
-          className="text-left bg-white border border-slate-200 rounded-xl p-5 hover:border-amber-300 transition-colors"
+          className="text-left bg-surface border border-slate-200 rounded-xl p-5 hover:border-amber-300 transition-colors"
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
@@ -447,7 +447,7 @@ export function DashboardView({
       {/* Middle Section: Dynamic Cashflow Bar Chart + Low Stock Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Bar Chart */}
-        <div className="lg:col-span-2 bg-white border border-slate-200 rounded-xl p-6">
+        <div className="lg:col-span-2 bg-surface border border-slate-200 rounded-xl p-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-6">
             <div>
               <h2 className="text-base font-semibold text-slate-900">
@@ -506,7 +506,7 @@ export function DashboardView({
                   >
                     {/* Tooltip */}
                     {isHovered && (
-                      <div className="absolute -top-2 z-20 -translate-y-full bg-slate-900 text-white text-xs rounded-lg px-3 py-2 shadow-lg whitespace-nowrap pointer-events-none">
+                      <div className="theme-original absolute -top-2 z-20 -translate-y-full bg-slate-900 text-white text-xs rounded-lg px-3 py-2 shadow-lg whitespace-nowrap pointer-events-none">
                         <div className="font-semibold mb-1 text-slate-200">
                           {item.tooltipTitle}
                         </div>
@@ -563,7 +563,7 @@ export function DashboardView({
         </div>
 
         {/* Low Stock Alert Card */}
-        <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col">
+        <div className="bg-surface border border-slate-200 rounded-xl p-6 flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <h2 className="text-base font-semibold text-slate-900">
               Reposição Urgente
@@ -620,7 +620,7 @@ export function DashboardView({
       </div>
 
       {/* Mechanic Performance & Commissions Section */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 mt-0.5">
@@ -733,7 +733,7 @@ export function DashboardView({
       </div>
 
       {/* Quick Active Service Orders List */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-semibold text-slate-900">
@@ -821,7 +821,7 @@ export function DashboardView({
                           <button
                             type="button"
                             onClick={() => onOpenReceipt(os)}
-                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-surface border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
                           >
                             <FileText className="w-3.5 h-3.5" />
                             Recibo

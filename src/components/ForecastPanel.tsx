@@ -35,11 +35,11 @@ function readSettings(): ForecastSettings {
   }
 }
 
-// Chart colors (Tailwind blue-600 / slate-400)
-const IN_COLOR = '#2563eb';
-const OUT_COLOR = '#94a3b8';
+// Chart colors read the theme palette so they follow light/dark mode
+const IN_COLOR = 'var(--color-blue-600)';
+const OUT_COLOR = 'var(--color-slate-400)';
 const hatch = (color: string) =>
-  `repeating-linear-gradient(135deg, ${color} 0 3px, ${color}4d 3px 7px)`;
+  `repeating-linear-gradient(135deg, ${color} 0 3px, color-mix(in srgb, ${color} 30%, transparent) 3px 7px)`;
 
 const clamp = (n: number, min: number, max: number) =>
   Math.min(max, Math.max(min, n));
@@ -123,7 +123,7 @@ export function ForecastPanel({
   return (
     <div className="space-y-5">
       {/* Header + controls */}
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-surface border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
             <TrendingUp className="w-4 h-4" />
@@ -222,7 +222,7 @@ export function ForecastPanel({
           estimated={forecast.expense.estimated}
           color={OUT_COLOR}
         />
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-1.5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5 flex flex-col gap-1.5">
           <span className="text-sm font-medium text-slate-600">Lucro previsto</span>
           <span
             className={`text-2xl font-bold font-display tabular-nums ${
@@ -244,7 +244,7 @@ export function ForecastPanel({
             </span>
           </span>
         </div>
-        <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-1.5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5 flex flex-col gap-1.5">
           <span className="text-sm font-medium text-slate-600">
             Saldo projetado em caixa
           </span>
@@ -312,7 +312,7 @@ export function ForecastPanel({
 
       <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-5">
         {/* Composition */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+        <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
@@ -366,7 +366,7 @@ export function ForecastPanel({
         </div>
 
         {/* Weekly chart */}
-        <div className="bg-white border border-slate-200 rounded-xl overflow-hidden flex flex-col">
+        <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden flex flex-col">
           <div className="px-5 py-4 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-slate-900">
@@ -380,7 +380,7 @@ export function ForecastPanel({
               <LegendSwatch style={{ background: IN_COLOR }} label="Entradas" />
               <LegendSwatch style={{ background: OUT_COLOR }} label="Saídas" />
               <LegendSwatch
-                style={{ background: hatch('#64748b') }}
+                style={{ background: hatch('var(--color-slate-500)') }}
                 label="Estimado"
               />
             </div>
@@ -492,7 +492,7 @@ function SplitKpi({
 }) {
   const confirmedPct = total > 0 ? (confirmed / total) * 100 : 0;
   return (
-    <div className="bg-white border border-slate-200 rounded-xl p-5 flex flex-col gap-1.5">
+    <div className="bg-surface border border-slate-200 rounded-xl p-5 flex flex-col gap-1.5">
       <span className="text-sm font-medium text-slate-600">{label}</span>
       <span className="text-2xl font-bold text-slate-900 font-display tabular-nums">
         {formatBRL(total)}

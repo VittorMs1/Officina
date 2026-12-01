@@ -96,7 +96,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
   return (
     <div className="min-h-screen flex bg-slate-50 text-slate-900">
       {/* Left Brand Panel (Desktop) */}
-      <aside className="hidden lg:flex lg:w-[44%] xl:w-[42%] bg-slate-900 text-slate-100 flex-col justify-between p-12 border-r border-slate-800">
+      <aside className="theme-original hidden lg:flex lg:w-[44%] xl:w-[42%] bg-slate-900 text-slate-100 flex-col justify-between p-12 border-r border-slate-800">
         <div>
           <div className="flex items-center gap-3">
             <img
@@ -165,7 +165,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
             className="w-full max-w-sm mx-auto"
           />
 
-          <div className="bg-white rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
+          <div className="bg-surface rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
             <div className="px-6 pt-6 pb-4 border-b border-slate-100">
               <h2 className="text-lg font-bold font-display text-slate-900">
                 Acesso ao Sistema

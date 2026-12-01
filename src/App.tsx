@@ -50,6 +50,7 @@ import {
   ReceiptModal,
 } from './components/OSModals';
 import { ConfirmDialog } from './components/ConfirmDialog';
+import { ThemeToggle } from './components/ThemeToggle';
 
 interface NavItem {
   id: ModuleId;
@@ -678,7 +679,7 @@ export default function App() {
   };
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-slate-900 text-slate-100">
+    <div className="theme-original flex flex-col h-full bg-slate-900 text-slate-100">
       {/* Brand Header */}
       <div className="h-16 px-6 flex items-center justify-between border-b border-slate-800 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -800,7 +801,7 @@ export default function App() {
       {mobileMenuOpen && (
         <div className="no-print fixed inset-0 z-40 lg:hidden flex">
           <div
-            className="fixed inset-0 bg-slate-900/60"
+            className="fixed inset-0 bg-slate-950/60"
             onClick={() => setMobileMenuOpen(false)}
           />
           <aside className="relative w-64 max-w-[80vw] h-full z-50">
@@ -812,7 +813,7 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 lg:pl-64 flex flex-col min-w-0">
         {/* Top Bar */}
-        <header className="no-print sticky top-0 z-20 h-16 bg-white border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4">
+        <header className="no-print sticky top-0 z-20 h-16 bg-surface border-b border-slate-200 px-4 sm:px-8 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -838,7 +839,8 @@ export default function App() {
             </div>
           </div>
 
-          <div className="shrink-0">
+          <div className="shrink-0 flex items-center gap-2">
+            <ThemeToggle />
             <button
               type="button"
               onClick={handlePrimaryAction}
@@ -986,7 +988,7 @@ export default function App() {
       {toasts.length > 0 && (
         <div
           aria-live="polite"
-          className="no-print fixed bottom-5 right-5 z-[70] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2.5rem)]"
+          className="theme-original no-print fixed bottom-5 right-5 z-[70] flex flex-col gap-2.5 max-w-sm w-[calc(100vw-2.5rem)]"
         >
           {toasts.map((toast) => (
             <div

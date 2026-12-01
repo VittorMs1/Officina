@@ -183,7 +183,7 @@ export function FinanceView({
   return (
     <div className="space-y-5">
       {/* Period Selector + Export Bar */}
-      <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-surface border border-slate-200 rounded-xl px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-sm">
           <Calendar className="w-4 h-4 text-blue-600 shrink-0" />
           <span className="font-semibold text-slate-900">
@@ -198,7 +198,7 @@ export function FinanceView({
             type="button"
             onClick={() => exportFinanceToCSV(filteredEntries)}
             disabled={filteredEntries.length === 0}
-            className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
             <Download className="w-3.5 h-3.5" />
             Exportar CSV
@@ -208,7 +208,7 @@ export function FinanceView({
 
       {/* 4 Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
               Saldo Atual em Caixa
@@ -225,7 +225,7 @@ export function FinanceView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
               Entradas Realizadas
@@ -242,7 +242,7 @@ export function FinanceView({
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-xl p-5">
+        <div className="bg-surface border border-slate-200 rounded-xl p-5">
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
               Saídas Pagas
@@ -267,7 +267,7 @@ export function FinanceView({
           onClick={() =>
             setActiveTab((prev) => (prev === 'Pendente' ? 'Todas' : 'Pendente'))
           }
-          className={`text-left bg-white border rounded-xl p-5 transition-colors ${
+          className={`text-left bg-surface border rounded-xl p-5 transition-colors ${
             activeTab === 'Pendente'
               ? 'border-amber-400 ring-1 ring-amber-100'
               : 'border-slate-200 hover:border-amber-300'
@@ -298,7 +298,7 @@ export function FinanceView({
 
       {/* Payment Method Breakdown Strip */}
       {paymentBreakdown.length > 0 && (
-        <div className="bg-white border border-slate-200 rounded-xl px-5 py-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
+        <div className="bg-surface border border-slate-200 rounded-xl px-5 py-3.5 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs">
           <div className="inline-flex items-center gap-1.5 font-semibold text-slate-800">
             <TrendingUp className="w-3.5 h-3.5 text-blue-600" />
             Recebimentos por Forma de Pagamento:
@@ -318,7 +318,7 @@ export function FinanceView({
       )}
 
       {/* Ledger Table */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+      <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 space-y-3">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div className="flex flex-col sm:flex-row gap-3 flex-1">
@@ -329,7 +329,7 @@ export function FinanceView({
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   placeholder="Buscar por descrição, categoria ou nº OS..."
-                  className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                  className="w-full pl-10 pr-4 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-surface focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 />
               </div>
 
@@ -341,7 +341,7 @@ export function FinanceView({
                     e.target.value as 'Todas' | FinancialEntry['formaPagamento']
                   )
                 }
-                className="sm:w-48 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="sm:w-48 px-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-surface focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {PAYMENT_FILTER_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -369,7 +369,7 @@ export function FinanceView({
                   onClick={() => setActiveTab(tab.id)}
                   className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 ${
                     activeTab === tab.id
-                      ? 'bg-white text-slate-900 shadow-sm'
+                      ? 'bg-surface text-slate-900 shadow-sm'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -603,8 +603,8 @@ function NewEntryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-[1px] p-4">
-      <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
+      <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-lg overflow-hidden">
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between">
           <h2 className="text-base font-semibold text-slate-900">
             Novo Lançamento Financeiro
@@ -660,7 +660,7 @@ function NewEntryModal({
               onClick={() => setStatus('Pago')}
               className={`py-1.5 text-xs font-semibold rounded-md transition-colors ${
                 status === 'Pago'
-                  ? 'bg-white text-slate-900 shadow-sm'
+                  ? 'bg-surface text-slate-900 shadow-sm'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
@@ -704,7 +704,7 @@ function NewEntryModal({
               <select
                 value={categoria}
                 onChange={(e) => setCategoria(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
@@ -724,7 +724,7 @@ function NewEntryModal({
                     e.target.value as FinancialEntry['formaPagamento']
                   )
                 }
-                className="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 <option value="PIX">PIX</option>
                 <option value="Cartão de Crédito">Cartão de Crédito</option>
@@ -785,7 +785,7 @@ function NewEntryModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50"
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
             >
               Cancelar
             </button>
