@@ -23,7 +23,6 @@ import {
 import {
   FINANCE_CATEGORIES_ENTRADA,
   FINANCE_CATEGORIES_SAIDA,
-  SALDO_INICIAL_CAIXA,
 } from '../data/mockData';
 import {
   addDaysISO,
@@ -50,6 +49,8 @@ interface FinanceViewProps {
   onSaveCashClosing: (closing: Omit<CashClosing, 'id'>) => void;
   /** Name recorded as responsible for cash closings. */
   currentUserName: string;
+  /** Cash on hand before the first entry (Configurações > Financeiro). */
+  openingBalance: number;
 }
 
 const PAYMENT_FILTER_OPTIONS: Array<'Todas' | FinancialEntry['formaPagamento']> =
@@ -73,6 +74,7 @@ export function FinanceView({
   cashClosings,
   onSaveCashClosing,
   currentUserName,
+  openingBalance,
 }: FinanceViewProps) {
   const [cashClosingOpen, setCashClosingOpen] = useState(false);
   const todayClosed = cashClosings.some((c) => c.data === getTodayISO());
@@ -108,8 +110,8 @@ export function FinanceView({
     const sai = settled
       .filter((e) => e.tipo === 'Saida')
       .reduce((sum, e) => sum + e.valor, 0);
-    return SALDO_INICIAL_CAIXA + ent - sai;
-  }, [entries]);
+    return openingBalance + ent - sai;
+  }, [entries, openingBalance]);
 
   // Pending summary (all open accounts payable / receivable)
   const pendingSummary = useMemo(() => {

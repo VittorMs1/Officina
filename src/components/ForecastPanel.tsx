@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 import { AlertTriangle, ArrowRight, TrendingUp } from 'lucide-react';
 import { FinancialEntry, ModuleId, Part, ServiceOrder } from '../types';
-import { SALDO_INICIAL_CAIXA } from '../data/mockData';
 import { formatBRL, formatDateBR, getTodayISO } from '../utils/format';
 import {
   computeForecast,
@@ -13,6 +12,8 @@ import {
 } from '../utils/forecast';
 
 interface ForecastPanelProps {
+  /** Cash on hand before the first entry (Configurações > Financeiro). */
+  openingBalance: number;
   serviceOrders: ServiceOrder[];
   parts: Part[];
   financialEntries: FinancialEntry[];
@@ -26,12 +27,20 @@ const DEFAULT_SETTINGS: ForecastSettings = {
   restockMultiplier: 2,
 };
 
-function readSettings(): ForecastSettings {
+export function readForecastSettings(): ForecastSettings {
   try {
     const raw = window.localStorage.getItem(SETTINGS_KEY);
     return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
   } catch {
     return DEFAULT_SETTINGS;
+  }
+}
+
+export function writeForecastSettings(settings: ForecastSettings) {
+  try {
+    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    /* preferences are optional */
   }
 }
 
@@ -73,20 +82,15 @@ const formatSigned = (value: number) =>
   `${value >= 0 ? '+' : '−'} ${formatBRL(Math.abs(value))}`;
 
 export function ForecastPanel({
+  openingBalance,
   serviceOrders,
   parts,
   financialEntries,
   onNavigate,
 }: ForecastPanelProps) {
-  const [settings, setSettings] = useState<ForecastSettings>(readSettings);
+  const [settings, setSettings] = useState<ForecastSettings>(readForecastSettings);
 
-  useEffect(() => {
-    try {
-      window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-    } catch {
-      /* preferences are optional */
-    }
-  }, [settings]);
+  useEffect(() => writeForecastSettings(settings), [settings]);
 
   const todayISO = getTodayISO();
   const forecast = useMemo(
@@ -97,9 +101,9 @@ export function ForecastPanel({
         parts,
         settings,
         todayISO,
-        openingBalance: SALDO_INICIAL_CAIXA,
+        openingBalance,
       }),
-    [financialEntries, serviceOrders, parts, settings, todayISO]
+    [financialEntries, serviceOrders, parts, settings, todayISO, openingBalance]
   );
 
   const firstDeficitWeek = forecast.weeks.find(

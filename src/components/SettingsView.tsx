@@ -1,0 +1,746 @@
+import React, { useEffect, useState } from 'react';
+import {
+  AlertCircle,
+  Building2,
+  Check,
+  Database,
+  ImagePlus,
+  LucideIcon,
+  Monitor,
+  Moon,
+  Palette,
+  RotateCcw,
+  Sun,
+  Trash2,
+  Wallet,
+  Wrench,
+} from 'lucide-react';
+import { SystemPreferences, WorkshopProfile } from '../types';
+import { formatBRL } from '../utils/format';
+import { getThemePref, setThemePref, subscribeTheme, ThemePref } from '../utils/theme';
+import { ForecastSettings } from '../utils/forecast';
+import { readForecastSettings, writeForecastSettings } from './ForecastPanel';
+import { WARRANTY_OPTIONS } from './OSModals';
+
+type SectionId = 'oficina' | 'aparencia' | 'operacao' | 'financeiro' | 'sistema';
+
+const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: LucideIcon }> = [
+  { id: 'oficina', label: 'Oficina', hint: 'Nome, contato e logo', icon: Building2 },
+  { id: 'aparencia', label: 'Aparência', hint: 'Tema claro ou escuro', icon: Palette },
+  { id: 'operacao', label: 'Operação', hint: 'Comissão e garantia', icon: Wrench },
+  { id: 'financeiro', label: 'Financeiro', hint: 'Caixa e previsão', icon: Wallet },
+  { id: 'sistema', label: 'Dados do sistema', hint: 'Restaurar exemplos', icon: Database },
+];
+
+interface SettingsViewProps {
+  workshop: WorkshopProfile;
+  onSaveWorkshop: (profile: WorkshopProfile) => void;
+  commissionRate: number;
+  onChangeCommissionRate: (rate: number) => void;
+  preferences: SystemPreferences;
+  onChangePreferences: (prefs: SystemPreferences) => void;
+  onRequestResetDemo: () => void;
+}
+
+/* ------------------------------- Shared bits ------------------------------ */
+
+const inputClass =
+  'w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600';
+
+function Card({
+  title,
+  description,
+  children,
+  footer,
+}: {
+  title: string;
+  description?: string;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+}) {
+  return (
+    <section className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
+      <div className="px-6 py-4 border-b border-slate-200">
+        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
+        {description && <p className="text-xs text-slate-500 mt-0.5">{description}</p>}
+      </div>
+      <div className="p-6">{children}</div>
+      {footer && (
+        <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-end gap-3">
+          {footer}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** One setting per row: label + help on the left, control on the right. */
+function SettingRow({
+  label,
+  help,
+  htmlFor,
+  children,
+}: {
+  label: string;
+  help: string;
+  htmlFor?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="min-w-0 sm:max-w-md">
+        <label htmlFor={htmlFor} className="block text-sm font-medium text-slate-900">
+          {label}
+        </label>
+        <p className="text-xs text-slate-500 mt-0.5">{help}</p>
+      </div>
+      <div className="shrink-0">{children}</div>
+    </div>
+  );
+}
+
+function NumberSuffix({
+  id,
+  value,
+  onChange,
+  min,
+  max,
+  step,
+  suffix,
+  prefix,
+  width = 'w-24',
+}: {
+  id: string;
+  value: number;
+  onChange: (n: number) => void;
+  min: number;
+  max?: number;
+  step: number;
+  suffix?: string;
+  prefix?: string;
+  width?: string;
+}) {
+  // Local text so the field can be empty while typing
+  const [text, setText] = useState(String(value));
+  useEffect(() => setText(String(value)), [value]);
+
+  const commit = (raw: string) => {
+    const n = parseFloat(raw.replace(',', '.'));
+    if (Number.isNaN(n)) {
+      setText(String(value));
+      return;
+    }
+    const clamped = Math.min(max ?? Infinity, Math.max(min, n));
+    onChange(clamped);
+    setText(String(clamped));
+  };
+
+  return (
+    <div className="flex items-center gap-2">
+      {prefix && <span className="text-sm text-slate-500">{prefix}</span>}
+      <input
+        id={id}
+        type="number"
+        min={min}
+        max={max}
+        step={step}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={(e) => commit(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit((e.target as HTMLInputElement).value);
+        }}
+        className={`${width} px-3 py-2 text-sm text-right font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600`}
+      />
+      {suffix && <span className="text-sm text-slate-500 whitespace-nowrap">{suffix}</span>}
+    </div>
+  );
+}
+
+/* ------------------------------ Logo handling ----------------------------- */
+
+const LOGO_MAX_SIDE = 320;
+const LOGO_MAX_FILE_BYTES = 5 * 1024 * 1024;
+
+/** Reads an image file and returns a downscaled PNG data URL (keeps storage small). */
+function resizeLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('read'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('decode'));
+      img.onload = () => {
+        const scale = Math.min(1, LOGO_MAX_SIDE / Math.max(img.width, img.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          reject(new Error('canvas'));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.src = reader.result as string;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/* -------------------------------- Sections -------------------------------- */
+
+function WorkshopSection({
+  workshop,
+  onSave,
+}: {
+  workshop: WorkshopProfile;
+  onSave: (p: WorkshopProfile) => void;
+}) {
+  const [form, setForm] = useState<WorkshopProfile>(workshop);
+  const [error, setError] = useState('');
+  useEffect(() => setForm(workshop), [workshop]);
+
+  const dirty = JSON.stringify(form) !== JSON.stringify(workshop);
+  const set =
+    (field: keyof WorkshopProfile) => (e: React.ChangeEvent<HTMLInputElement>) =>
+      setForm((prev) => ({ ...prev, [field]: e.target.value }));
+
+  const handleLogo = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Escolha um arquivo de imagem (PNG, JPG ou SVG).');
+      return;
+    }
+    if (file.size > LOGO_MAX_FILE_BYTES) {
+      setError('A imagem é muito grande. Use um arquivo de até 5 MB.');
+      return;
+    }
+    try {
+      const logo = await resizeLogo(file);
+      setForm((prev) => ({ ...prev, logo }));
+      setError('');
+    } catch {
+      setError('Não foi possível ler essa imagem. Tente outro arquivo.');
+    }
+  };
+
+  const handleSave = () => {
+    if (!form.nome.trim()) {
+      setError('Informe o nome da oficina.');
+      return;
+    }
+    setError('');
+    onSave({
+      nome: form.nome.trim(),
+      endereco: form.endereco.trim(),
+      cnpj: form.cnpj.trim(),
+      telefone: form.telefone.trim(),
+      email: form.email.trim(),
+      logo: form.logo,
+    });
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card
+        title="Dados da oficina"
+        description="Aparecem no recibo, no orçamento e nas mensagens de WhatsApp enviadas aos clientes."
+        footer={
+          <>
+            {dirty && (
+              <span className="mr-auto text-xs text-amber-700">Alterações não salvas</span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setForm(workshop);
+                setError('');
+              }}
+              disabled={!dirty}
+              className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40"
+            >
+              Descartar
+            </button>
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={!dirty}
+              className="px-5 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-40"
+            >
+              Salvar alterações
+            </button>
+          </>
+        }
+      >
+        <div className="space-y-5">
+          {error && (
+            <div className="flex items-center gap-2 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{error}</span>
+            </div>
+          )}
+
+          {/* Logo */}
+          <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+            <div className="w-24 h-24 rounded-xl border border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden shrink-0">
+              {form.logo ? (
+                <img
+                  src={form.logo}
+                  alt="Logo da oficina"
+                  className="max-w-full max-h-full object-contain"
+                />
+              ) : (
+                <ImagePlus className="w-7 h-7 text-slate-400" />
+              )}
+            </div>
+            <div className="space-y-2">
+              <div>
+                <div className="text-sm font-medium text-slate-900">Logo</div>
+                <p className="text-xs text-slate-500">
+                  PNG ou JPG, de preferência com fundo transparente. Sai no topo do recibo.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <label className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer">
+                  {form.logo ? 'Trocar logo' : 'Enviar logo'}
+                  <input
+                    id="settings-logo"
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogo}
+                    className="sr-only"
+                  />
+                </label>
+                {form.logo && (
+                  <button
+                    type="button"
+                    onClick={() => setForm((prev) => ({ ...prev, logo: undefined }))}
+                    className="px-3 py-1.5 text-xs font-medium text-red-700 hover:bg-red-50 rounded-lg inline-flex items-center gap-1"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Remover
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="sm:col-span-2">
+              <label htmlFor="settings-nome" className="block text-xs font-medium text-slate-700 mb-1">
+                Nome da oficina *
+              </label>
+              <input
+                id="settings-nome"
+                type="text"
+                value={form.nome}
+                onChange={set('nome')}
+                placeholder="Ex.: Auto Center Silva"
+                className={inputClass}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="settings-endereco" className="block text-xs font-medium text-slate-700 mb-1">
+                Endereço
+              </label>
+              <input
+                id="settings-endereco"
+                type="text"
+                value={form.endereco}
+                onChange={set('endereco')}
+                placeholder="Rua, número — bairro, cidade"
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <label htmlFor="settings-cnpj" className="block text-xs font-medium text-slate-700 mb-1">
+                CNPJ
+              </label>
+              <input
+                id="settings-cnpj"
+                type="text"
+                value={form.cnpj}
+                onChange={set('cnpj')}
+                placeholder="00.000.000/0000-00"
+                className={`${inputClass} font-mono tabular-nums`}
+              />
+            </div>
+            <div>
+              <label htmlFor="settings-telefone" className="block text-xs font-medium text-slate-700 mb-1">
+                Telefone / WhatsApp
+              </label>
+              <input
+                id="settings-telefone"
+                type="tel"
+                value={form.telefone}
+                onChange={set('telefone')}
+                placeholder="(00) 00000-0000"
+                className={`${inputClass} font-mono tabular-nums`}
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="settings-email" className="block text-xs font-medium text-slate-700 mb-1">
+                E-mail
+              </label>
+              <input
+                id="settings-email"
+                type="email"
+                value={form.email}
+                onChange={set('email')}
+                placeholder="contato@suaoficina.com.br"
+                className={inputClass}
+              />
+            </div>
+          </div>
+        </div>
+      </Card>
+
+      {/* Live preview of the receipt header */}
+      <Card title="Prévia no recibo" description="Assim o cabeçalho sai para o cliente.">
+        <div className="theme-original rounded-lg border border-slate-200 bg-surface p-5 text-slate-900">
+          {form.nome || form.logo ? (
+            <div className="flex items-center gap-3">
+              {form.logo && (
+                <img src={form.logo} alt="" className="w-14 h-14 object-contain shrink-0" />
+              )}
+              <div className="min-w-0">
+                <div className="text-base font-bold font-display">
+                  {form.nome || 'Nome da oficina'}
+                </div>
+                <div className="text-xs text-slate-500 leading-relaxed">
+                  {form.endereco && <p>{form.endereco}</p>}
+                  {form.cnpj && <p>CNPJ: {form.cnpj}</p>}
+                  {form.telefone && <p>Tel./WhatsApp: {form.telefone}</p>}
+                  {form.email && <p className="break-all">{form.email}</p>}
+                </div>
+              </div>
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              Preencha o nome da oficina para ver a prévia.
+            </p>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+const THEME_OPTIONS: Array<{ id: ThemePref; label: string; hint: string; icon: LucideIcon }> = [
+  { id: 'light', label: 'Claro', hint: 'Fundo branco', icon: Sun },
+  { id: 'dark', label: 'Escuro', hint: 'Menos brilho à noite', icon: Moon },
+  { id: 'system', label: 'Automático', hint: 'Segue o Windows', icon: Monitor },
+];
+
+function AppearanceSection() {
+  const [pref, setPref] = useState<ThemePref>(getThemePref);
+  useEffect(() => subscribeTheme(() => setPref(getThemePref())), []);
+
+  return (
+    <Card
+      title="Tema"
+      description="Vale para todas as telas deste computador. O recibo impresso continua sempre branco."
+    >
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3" role="radiogroup" aria-label="Tema">
+        {THEME_OPTIONS.map((opt) => {
+          const active = pref === opt.id;
+          const Icon = opt.icon;
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              role="radio"
+              aria-checked={active}
+              onClick={() => setThemePref(opt.id)}
+              className={`relative text-left rounded-xl border p-4 transition-colors ${
+                active
+                  ? 'border-blue-600 ring-2 ring-blue-600/20 bg-blue-50'
+                  : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50'
+              }`}
+            >
+              {/* Mini preview of each theme (fixed colors on purpose) */}
+              <div
+                className="theme-original mb-3 h-16 rounded-lg border border-slate-200 overflow-hidden flex"
+                aria-hidden="true"
+              >
+                {opt.id !== 'dark' && (
+                  <div className="flex-1 flex bg-slate-50">
+                    <div className="w-1/4 bg-slate-900" />
+                    <div className="flex-1 p-2 space-y-1.5">
+                      <div className="h-2 w-3/4 rounded bg-slate-300" />
+                      <div className="h-6 rounded bg-surface border border-slate-200" />
+                    </div>
+                  </div>
+                )}
+                {opt.id !== 'light' && (
+                  <div className="flex-1 flex bg-[#0b1120]">
+                    <div className="w-1/4 bg-slate-900 border-r border-white/5" />
+                    <div className="flex-1 p-2 space-y-1.5">
+                      <div className="h-2 w-3/4 rounded bg-[#34425a]" />
+                      <div className="h-6 rounded bg-[#131c2e] border border-[#263248]" />
+                    </div>
+                  </div>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                <Icon className="w-4 h-4 text-slate-500" />
+                <span className="text-sm font-semibold text-slate-900">{opt.label}</span>
+                {active && <Check className="w-4 h-4 text-blue-600 ml-auto" />}
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">{opt.hint}</p>
+            </button>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+function OperationSection({
+  commissionRate,
+  onChangeCommissionRate,
+  preferences,
+  onChangePreferences,
+}: Pick<
+  SettingsViewProps,
+  'commissionRate' | 'onChangeCommissionRate' | 'preferences' | 'onChangePreferences'
+>) {
+  return (
+    <Card
+      title="Ordens de serviço"
+      description="Valores usados por padrão. As alterações são salvas na hora."
+    >
+      <div className="divide-y divide-slate-100">
+        <SettingRow
+          label="Comissão dos mecânicos"
+          help="Percentual sobre a mão de obra das OS fechadas. Aparece no Dashboard."
+          htmlFor="settings-comissao"
+        >
+          <NumberSuffix
+            id="settings-comissao"
+            value={commissionRate}
+            onChange={onChangeCommissionRate}
+            min={0}
+            max={100}
+            step={1}
+            suffix="%"
+          />
+        </SettingRow>
+        <SettingRow
+          label="Garantia padrão"
+          help="Prazo já selecionado ao fechar uma OS. Pode ser trocado em cada fechamento."
+          htmlFor="settings-garantia"
+        >
+          <select
+            id="settings-garantia"
+            value={preferences.garantiaPadraoDias}
+            onChange={(e) =>
+              onChangePreferences({
+                ...preferences,
+                garantiaPadraoDias: Number(e.target.value),
+              })
+            }
+            className="w-40 px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+          >
+            {WARRANTY_OPTIONS.map((opt) => (
+              <option key={opt.days} value={opt.days}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </SettingRow>
+      </div>
+    </Card>
+  );
+}
+
+function FinanceSection({
+  preferences,
+  onChangePreferences,
+}: Pick<SettingsViewProps, 'preferences' | 'onChangePreferences'>) {
+  const [forecast, setForecast] = useState<ForecastSettings>(readForecastSettings);
+  const updateForecast = (patch: Partial<ForecastSettings>) => {
+    const next = { ...forecast, ...patch };
+    setForecast(next);
+    writeForecastSettings(next);
+  };
+
+  return (
+    <div className="space-y-5">
+      <Card title="Caixa" description="As alterações são salvas na hora.">
+        <div className="divide-y divide-slate-100">
+          <SettingRow
+            label="Saldo inicial do caixa"
+            help={`Dinheiro que a oficina já tinha antes do primeiro lançamento no sistema. Hoje: ${formatBRL(
+              preferences.saldoInicialCaixa
+            )}.`}
+            htmlFor="settings-saldo"
+          >
+            <NumberSuffix
+              id="settings-saldo"
+              value={preferences.saldoInicialCaixa}
+              onChange={(n) =>
+                onChangePreferences({ ...preferences, saldoInicialCaixa: n })
+              }
+              min={-10_000_000}
+              step={0.01}
+              prefix="R$"
+              width="w-36"
+            />
+          </SettingRow>
+        </div>
+      </Card>
+
+      <Card
+        title="Previsão financeira"
+        description="Parâmetros do card de previsão no Dashboard."
+      >
+        <div className="divide-y divide-slate-100">
+          <SettingRow
+            label="Aprovação de orçamentos"
+            help="Quanto dos orçamentos em aberto entra como receita prevista."
+            htmlFor="settings-aprovacao"
+          >
+            <NumberSuffix
+              id="settings-aprovacao"
+              value={forecast.approvalRate}
+              onChange={(n) => updateForecast({ approvalRate: n })}
+              min={0}
+              max={100}
+              step={5}
+              suffix="%"
+            />
+          </SettingRow>
+          <SettingRow
+            label="Reposição de estoque"
+            help="Ao prever compras, repor cada peça até este múltiplo do estoque mínimo."
+            htmlFor="settings-repor"
+          >
+            <NumberSuffix
+              id="settings-repor"
+              value={forecast.restockMultiplier}
+              onChange={(n) => updateForecast({ restockMultiplier: n })}
+              min={1}
+              max={5}
+              step={0.5}
+              suffix="× o mínimo"
+            />
+          </SettingRow>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onRequestResetDemo'>) {
+  return (
+    <div className="space-y-5">
+      <Card title="Onde ficam os dados">
+        <p className="text-sm text-slate-600 leading-relaxed">
+          Os cadastros, OS e lançamentos ficam salvos neste computador, no navegador.
+          Limpar os dados de navegação apaga tudo. Use sempre o mesmo computador e
+          navegador para acessar o sistema.
+        </p>
+      </Card>
+
+      <section className="bg-surface border border-red-200 rounded-xl overflow-hidden">
+        <div className="px-6 py-4 border-b border-red-200 bg-red-50">
+          <h3 className="text-sm font-semibold text-red-700">Zona de risco</h3>
+        </div>
+        <div className="p-6">
+          <SettingRow
+            label="Restaurar dados de exemplo"
+            help="Apaga OS, clientes, estoque, lançamentos e fechamentos de caixa e coloca os registros de exemplo no lugar. Não dá para desfazer."
+          >
+            <button
+              type="button"
+              onClick={onRequestResetDemo}
+              className="px-4 py-2 text-sm font-medium text-red-700 bg-surface border border-red-300 rounded-lg hover:bg-red-50 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Restaurar
+            </button>
+          </SettingRow>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+/* ---------------------------------- View ---------------------------------- */
+
+export function SettingsView(props: SettingsViewProps) {
+  const [section, setSection] = useState<SectionId>('oficina');
+  const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0];
+
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
+      {/* Section menu: vertical on desktop, scrollable tabs on mobile */}
+      <nav
+        aria-label="Seções de configuração"
+        className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible bg-surface border border-slate-200 rounded-xl p-1.5 lg:sticky lg:top-24"
+      >
+        {SECTIONS.map((s) => {
+          const Icon = s.icon;
+          const active = s.id === section;
+          return (
+            <button
+              key={s.id}
+              type="button"
+              onClick={() => setSection(s.id)}
+              aria-current={active ? 'page' : undefined}
+              className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-left transition-colors whitespace-nowrap shrink-0 ${
+                active ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="min-w-0">
+                <span className="block text-sm font-medium">{s.label}</span>
+                <span className="hidden lg:block text-[11px] text-slate-500">{s.hint}</span>
+              </span>
+              {s.id === 'oficina' && !props.workshop.nome && (
+                <span
+                  className="ml-auto w-2 h-2 rounded-full bg-amber-500"
+                  aria-label="Pendente"
+                />
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <div className="space-y-5 min-w-0">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900">{current.label}</h2>
+          <p className="text-sm text-slate-500">{current.hint}</p>
+        </div>
+
+        {section === 'oficina' && (
+          <WorkshopSection workshop={props.workshop} onSave={props.onSaveWorkshop} />
+        )}
+        {section === 'aparencia' && <AppearanceSection />}
+        {section === 'operacao' && (
+          <OperationSection
+            commissionRate={props.commissionRate}
+            onChangeCommissionRate={props.onChangeCommissionRate}
+            preferences={props.preferences}
+            onChangePreferences={props.onChangePreferences}
+          />
+        )}
+        {section === 'financeiro' && (
+          <FinanceSection
+            preferences={props.preferences}
+            onChangePreferences={props.onChangePreferences}
+          />
+        )}
+        {section === 'sistema' && (
+          <SystemSection onRequestResetDemo={props.onRequestResetDemo} />
+        )}
+      </div>
+    </div>
+  );
+}

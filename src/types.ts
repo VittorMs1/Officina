@@ -3,7 +3,8 @@ export type ModuleId =
   | 'ordens'
   | 'clientes'
   | 'estoque'
-  | 'financeiro';
+  | 'financeiro'
+  | 'configuracoes';
 
 export type OSStatus =
   | 'Orçamento'
@@ -178,4 +179,12 @@ export interface WorkshopProfile {
   email: string;
   /** Logo as a data URL (resized on upload to keep storage small). */
   logo?: string;
+}
+
+/** Workshop-wide settings edited in Configurações. */
+export interface SystemPreferences {
+  /** Cash on hand before the first recorded entry. */
+  saldoInicialCaixa: number;
+  /** Warranty pre-selected when closing an OS. */
+  garantiaPadraoDias: number;
 }

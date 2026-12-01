@@ -952,6 +952,8 @@ interface CloseOSModalProps {
   os: ServiceOrder;
   client?: Client;
   parts: Part[];
+  /** Pre-selected warranty (Configurações > Operação). */
+  defaultWarrantyDays: number;
   onClose: () => void;
   onConfirm: (osId: string, payload: CloseOSPayload) => void;
 }
@@ -975,11 +977,11 @@ const INSTALLMENT_METHODS: FinanceMethod[] = [
 
 const MAX_INSTALLMENTS = 12;
 
-const WARRANTY_OPTIONS = [
+export const WARRANTY_OPTIONS = [
   { label: 'Sem garantia', days: 0 },
   { label: '30 dias', days: 30 },
   { label: '60 dias', days: 60 },
-  { label: '90 dias (Padrão)', days: 90 },
+  { label: '90 dias', days: 90 },
   { label: '180 dias', days: 180 },
 ];
 
@@ -987,6 +989,7 @@ export function CloseOSModal({
   os,
   client,
   parts,
+  defaultWarrantyDays,
   onClose,
   onConfirm,
 }: CloseOSModalProps) {
@@ -1000,7 +1003,7 @@ export function CloseOSModal({
   const [discountMode, setDiscountMode] = useState<'valor' | 'percent'>('valor');
   const [discountInput, setDiscountInput] = useState('');
   const [garantiaDias, setGarantiaDias] = useState<number>(
-    os.garantiaDias ?? 90
+    os.garantiaDias ?? defaultWarrantyDays
   );
 
   const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);

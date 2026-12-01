@@ -37,6 +37,8 @@ import { DateRange, DateRangeFilter, describeRange } from './DateRangeFilter';
 import { ForecastPanel } from './ForecastPanel';
 
 interface DashboardViewProps {
+  /** Cash on hand before the first entry, used by the forecast. */
+  openingBalance: number;
   serviceOrders: ServiceOrder[];
   clients: Client[];
   parts: Part[];
@@ -143,6 +145,7 @@ function buildChartBuckets(
 }
 
 export function DashboardView({
+  openingBalance,
   serviceOrders,
   clients,
   parts,
@@ -438,6 +441,7 @@ export function DashboardView({
 
       {/* Financial forecast (contas, OS, estoque e médias) */}
       <ForecastPanel
+        openingBalance={openingBalance}
         serviceOrders={serviceOrders}
         parts={parts}
         financialEntries={financialEntries}

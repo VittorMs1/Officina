@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Building2,
   CheckCircle2,
   ClipboardList,
   DollarSign,
@@ -10,7 +9,7 @@ import {
   Menu,
   Package,
   Plus,
-  RotateCcw,
+  Settings,
   Users,
   X,
 } from 'lucide-react';
@@ -24,6 +23,7 @@ import {
   Part,
   RestockPayload,
   ServiceOrder,
+  SystemPreferences,
   ToastMessage,
   Vehicle,
   WorkshopProfile,
@@ -34,6 +34,7 @@ import {
   INITIAL_FINANCIAL_ENTRIES,
   INITIAL_PARTS,
   INITIAL_SERVICE_ORDERS,
+  SALDO_INICIAL_CAIXA,
 } from './data/mockData';
 import {
   calculateOSBreakdown,
@@ -55,7 +56,7 @@ import {
 } from './components/OSModals';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ThemeToggle } from './components/ThemeToggle';
-import { WorkshopSettingsModal } from './components/WorkshopSettingsModal';
+import { SettingsView } from './components/SettingsView';
 
 interface NavItem {
   id: ModuleId;
@@ -101,9 +102,21 @@ const NAV_ITEMS: NavItem[] = [
     ctaLabel: 'Nova OS',
     icon: LayoutDashboard,
   },
+  {
+    id: 'configuracoes',
+    label: 'Configurações',
+    title: 'Configurações',
+    ctaLabel: '', // no "new item" action on this screen
+    icon: Settings,
+  },
 ];
 
-// The workshop fills these in "Dados da Oficina"; empty until then.
+const DEFAULT_PREFERENCES: SystemPreferences = {
+  saldoInicialCaixa: SALDO_INICIAL_CAIXA,
+  garantiaPadraoDias: 90,
+};
+
+// The workshop fills these in Configurações > Oficina; empty until then.
 const EMPTY_WORKSHOP: WorkshopProfile = {
   nome: '',
   endereco: '',
@@ -121,6 +134,7 @@ const STORAGE_KEYS = {
   commission: 'gestorauto_pref_commission_v2',
   cashClosings: 'gestorauto_data_cash_closings_v1',
   workshop: 'gestorauto_data_workshop_v1',
+  preferences: 'gestorauto_pref_system_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -176,7 +190,10 @@ export default function App() {
   const [workshop, setWorkshop] = useState<WorkshopProfile>(() =>
     readStorage<WorkshopProfile>(STORAGE_KEYS.workshop, EMPTY_WORKSHOP)
   );
-  const [workshopModalOpen, setWorkshopModalOpen] = useState(false);
+  const [preferences, setPreferences] = useState<SystemPreferences>(() => ({
+    ...DEFAULT_PREFERENCES,
+    ...readStorage<Partial<SystemPreferences>>(STORAGE_KEYS.preferences, {}),
+  }));
 
   // Persist changes automatically
   useEffect(() => {
@@ -214,6 +231,10 @@ export default function App() {
   useEffect(() => {
     writeStorage(STORAGE_KEYS.workshop, workshop);
   }, [workshop]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.preferences, preferences);
+  }, [preferences]);
 
   // Global OS & module creation modals
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
@@ -874,27 +895,6 @@ export default function App() {
             <LogOut className="w-4 h-4" />
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={() => setWorkshopModalOpen(true)}
-          className="w-full py-1.5 px-2.5 text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors flex items-center gap-1.5"
-        >
-          <Building2 className="w-3 h-3" />
-          Dados da Oficina
-          {!workshop.nome && (
-            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-amber-400" aria-label="Pendente" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setConfirmResetOpen(true)}
-          className="w-full py-1.5 px-2.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-md transition-colors flex items-center gap-1.5"
-        >
-          <RotateCcw className="w-3 h-3" />
-          Restaurar dados iniciais
-        </button>
       </div>
     </div>
   );
@@ -950,14 +950,16 @@ export default function App() {
 
           <div className="shrink-0 flex items-center gap-2">
             <ThemeToggle />
-            <button
-              type="button"
-              onClick={handlePrimaryAction}
-              className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
-            >
-              <Plus className="w-4 h-4 shrink-0" />
-              {currentNav.ctaLabel}
-            </button>
+            {currentNav.ctaLabel && (
+              <button
+                type="button"
+                onClick={handlePrimaryAction}
+                className="px-4 py-2 text-xs sm:text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+              >
+                <Plus className="w-4 h-4 shrink-0" />
+                {currentNav.ctaLabel}
+              </button>
+            )}
           </div>
         </header>
 
@@ -965,6 +967,7 @@ export default function App() {
         <main className="no-print flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">
           {activeModule === 'dashboard' && (
             <DashboardView
+              openingBalance={preferences.saldoInicialCaixa}
               serviceOrders={serviceOrders}
               clients={clients}
               parts={parts}
@@ -1041,6 +1044,26 @@ export default function App() {
               cashClosings={cashClosings}
               onSaveCashClosing={handleSaveCashClosing}
               currentUserName={authUser?.nome ?? 'Usuário'}
+              openingBalance={preferences.saldoInicialCaixa}
+            />
+          )}
+
+          {activeModule === 'configuracoes' && (
+            <SettingsView
+              workshop={workshop}
+              onSaveWorkshop={(profile) => {
+                setWorkshop(profile);
+                pushToast(
+                  'Dados da oficina salvos',
+                  'Recibos e mensagens já saem com as novas informações.',
+                  'success'
+                );
+              }}
+              commissionRate={commissionRate}
+              onChangeCommissionRate={setCommissionRate}
+              preferences={preferences}
+              onChangePreferences={setPreferences}
+              onRequestResetDemo={() => setConfirmResetOpen(true)}
             />
           )}
         </main>
@@ -1069,6 +1092,7 @@ export default function App() {
           os={closingOS}
           client={clients.find((c) => c.id === closingOS.clienteId)}
           parts={parts}
+          defaultWarrantyDays={preferences.garantiaPadraoDias}
           onClose={() => setClosingOS(null)}
           onConfirm={handleConfirmCloseOS}
         />
@@ -1079,7 +1103,10 @@ export default function App() {
           os={receiptOS}
           client={clients.find((c) => c.id === receiptOS.clienteId)}
           workshop={workshop}
-          onEditWorkshop={() => setWorkshopModalOpen(true)}
+          onEditWorkshop={() => {
+            setReceiptOS(null);
+            handleSelectNav('configuracoes');
+          }}
           onClose={() => setReceiptOS(null)}
           onCopiedWhatsApp={(osNumber) =>
             pushToast(
@@ -1088,22 +1115,6 @@ export default function App() {
               'success'
             )
           }
-        />
-      )}
-
-      {workshopModalOpen && (
-        <WorkshopSettingsModal
-          profile={workshop}
-          onClose={() => setWorkshopModalOpen(false)}
-          onSave={(profile) => {
-            setWorkshop(profile);
-            setWorkshopModalOpen(false);
-            pushToast(
-              'Dados da oficina salvos',
-              'Recibos e mensagens já saem com as novas informações.',
-              'success'
-            );
-          }}
         />
       )}
 
