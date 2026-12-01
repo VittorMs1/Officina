@@ -10,6 +10,7 @@ import {
   ForecastSettings,
   ForecastWeek,
 } from '../utils/forecast';
+import { DATA_KEYS, readData, writeData } from '../data/dataStore';
 
 interface ForecastPanelProps {
   /** Cash on hand before the first entry (Configurações > Financeiro). */
@@ -20,7 +21,6 @@ interface ForecastPanelProps {
   onNavigate: (module: ModuleId) => void;
 }
 
-const SETTINGS_KEY = 'gestorauto_pref_forecast_v1';
 const DEFAULT_SETTINGS: ForecastSettings = {
   horizonDays: 30,
   approvalRate: 60,
@@ -28,20 +28,14 @@ const DEFAULT_SETTINGS: ForecastSettings = {
 };
 
 export function readForecastSettings(): ForecastSettings {
-  try {
-    const raw = window.localStorage.getItem(SETTINGS_KEY);
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
+  return {
+    ...DEFAULT_SETTINGS,
+    ...readData<Partial<ForecastSettings>>(DATA_KEYS.forecast, {}),
+  };
 }
 
 export function writeForecastSettings(settings: ForecastSettings) {
-  try {
-    window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
-  } catch {
-    /* preferences are optional */
-  }
+  writeData(DATA_KEYS.forecast, settings);
 }
 
 // Chart colors read the theme palette so they follow light/dark mode

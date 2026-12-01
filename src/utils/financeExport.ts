@@ -6,9 +6,9 @@ import {
   XS,
   buildXlsx,
   cellRef,
-  downloadBlob,
   excelDate,
 } from './xlsx';
+import { downloadBlob } from './download';
 
 export interface FinanceExportInput {
   /** Entries currently shown in the ledger (period + tab + filters). */

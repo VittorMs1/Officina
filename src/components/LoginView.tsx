@@ -9,6 +9,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { AuthUser, WorkshopProfile } from '../types';
+import { DATA_KEYS, readData } from '../data/dataStore';
 
 export interface StoredAccount {
   id: string;
@@ -17,8 +18,6 @@ export interface StoredAccount {
   senha: string;
   cargo: AuthUser['cargo'];
 }
-
-const ACCOUNTS_STORAGE_KEY = 'gestorauto_auth_accounts_v1';
 
 /** First-access login for a new installation. */
 const DEFAULT_EMAIL = 'admin@gestorauto.com.br';
@@ -35,16 +34,8 @@ const DEFAULT_ACCOUNTS: StoredAccount[] = [
 ];
 
 function loadAccounts(): StoredAccount[] {
-  try {
-    const raw = window.localStorage.getItem(ACCOUNTS_STORAGE_KEY);
-    if (!raw) return DEFAULT_ACCOUNTS;
-    const parsed = JSON.parse(raw) as StoredAccount[];
-    return Array.isArray(parsed) && parsed.length > 0
-      ? parsed
-      : DEFAULT_ACCOUNTS;
-  } catch {
-    return DEFAULT_ACCOUNTS;
-  }
+  const parsed = readData<StoredAccount[] | null>(DATA_KEYS.accounts, null);
+  return Array.isArray(parsed) && parsed.length > 0 ? parsed : DEFAULT_ACCOUNTS;
 }
 
 interface LoginViewProps {

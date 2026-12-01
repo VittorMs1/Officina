@@ -57,6 +57,13 @@ import {
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ThemeToggle } from './components/ThemeToggle';
 import { SettingsView } from './components/SettingsView';
+import {
+  DATA_KEYS,
+  onDataError,
+  readData,
+  removeData,
+  writeData,
+} from './data/dataStore';
 
 interface NavItem {
   id: ModuleId;
@@ -125,115 +132,85 @@ const EMPTY_WORKSHOP: WorkshopProfile = {
   email: '',
 };
 
-const STORAGE_KEYS = {
-  auth: 'gestorauto_auth_session_v1',
-  clients: 'gestorauto_data_clients_v2',
-  parts: 'gestorauto_data_parts_v2',
-  orders: 'gestorauto_data_orders_v2',
-  finance: 'gestorauto_data_finance_v2',
-  commission: 'gestorauto_pref_commission_v2',
-  cashClosings: 'gestorauto_data_cash_closings_v1',
-  workshop: 'gestorauto_data_workshop_v1',
-  preferences: 'gestorauto_pref_system_v1',
-};
-
-function readStorage<T>(key: string, fallback: T): T {
-  try {
-    const raw = window.localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
-  }
-}
-
-function writeStorage<T>(key: string, value: T) {
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // ignore storage errors
-  }
-}
-
 export default function App() {
   // Local operator auth session
   const [authUser, setAuthUser] = useState<AuthUser | null>(() =>
-    readStorage<AuthUser | null>(STORAGE_KEYS.auth, null)
+    readData<AuthUser | null>(DATA_KEYS.session, null)
   );
 
   const [activeModule, setActiveModule] = useState<ModuleId>('ordens');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Persisted application state (auto-saved in localStorage)
+  // Persisted application state (auto-saved through the data store)
   const [clients, setClients] = useState<Client[]>(() =>
-    readStorage<Client[]>(STORAGE_KEYS.clients, INITIAL_CLIENTS)
+    readData<Client[]>(DATA_KEYS.clients, INITIAL_CLIENTS)
   );
   const [parts, setParts] = useState<Part[]>(() =>
-    readStorage<Part[]>(STORAGE_KEYS.parts, INITIAL_PARTS)
+    readData<Part[]>(DATA_KEYS.parts, INITIAL_PARTS)
   );
   const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>(() =>
-    readStorage<ServiceOrder[]>(STORAGE_KEYS.orders, INITIAL_SERVICE_ORDERS)
+    readData<ServiceOrder[]>(DATA_KEYS.orders, INITIAL_SERVICE_ORDERS)
   );
   const [financialEntries, setFinancialEntries] = useState<FinancialEntry[]>(
     () =>
-      readStorage<FinancialEntry[]>(
-        STORAGE_KEYS.finance,
+      readData<FinancialEntry[]>(
+        DATA_KEYS.finance,
         INITIAL_FINANCIAL_ENTRIES
       )
   );
   const [commissionRate, setCommissionRate] = useState<number>(() =>
-    readStorage<number>(STORAGE_KEYS.commission, 15)
+    readData<number>(DATA_KEYS.commission, 15)
   );
   const [cashClosings, setCashClosings] = useState<CashClosing[]>(() =>
-    readStorage<CashClosing[]>(STORAGE_KEYS.cashClosings, [])
+    readData<CashClosing[]>(DATA_KEYS.cashClosings, [])
   );
   const [workshop, setWorkshop] = useState<WorkshopProfile>(() =>
-    readStorage<WorkshopProfile>(STORAGE_KEYS.workshop, EMPTY_WORKSHOP)
+    readData<WorkshopProfile>(DATA_KEYS.workshop, EMPTY_WORKSHOP)
   );
   const [preferences, setPreferences] = useState<SystemPreferences>(() => ({
     ...DEFAULT_PREFERENCES,
-    ...readStorage<Partial<SystemPreferences>>(STORAGE_KEYS.preferences, {}),
+    ...readData<Partial<SystemPreferences>>(DATA_KEYS.preferences, {}),
   }));
 
   // Persist changes automatically
   useEffect(() => {
     if (authUser) {
-      writeStorage(STORAGE_KEYS.auth, authUser);
+      writeData(DATA_KEYS.session, authUser);
     } else {
-      window.localStorage.removeItem(STORAGE_KEYS.auth);
+      removeData(DATA_KEYS.session);
     }
   }, [authUser]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.clients, clients);
+    writeData(DATA_KEYS.clients, clients);
   }, [clients]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.parts, parts);
+    writeData(DATA_KEYS.parts, parts);
   }, [parts]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.orders, serviceOrders);
+    writeData(DATA_KEYS.orders, serviceOrders);
   }, [serviceOrders]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.finance, financialEntries);
+    writeData(DATA_KEYS.finance, financialEntries);
   }, [financialEntries]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.commission, commissionRate);
+    writeData(DATA_KEYS.commission, commissionRate);
   }, [commissionRate]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.cashClosings, cashClosings);
+    writeData(DATA_KEYS.cashClosings, cashClosings);
   }, [cashClosings]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.workshop, workshop);
+    writeData(DATA_KEYS.workshop, workshop);
   }, [workshop]);
 
   useEffect(() => {
-    writeStorage(STORAGE_KEYS.preferences, preferences);
+    writeData(DATA_KEYS.preferences, preferences);
   }, [preferences]);
 
   // Global OS & module creation modals
@@ -260,6 +237,20 @@ export default function App() {
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4500);
   };
+
+  // Warn (at most once a minute) if saving to disk/storage starts failing
+  useEffect(() => {
+    let lastWarning = 0;
+    return onDataError(() => {
+      if (Date.now() - lastWarning < 60_000) return;
+      lastWarning = Date.now();
+      pushToast(
+        'Não foi possível salvar os dados',
+        'Verifique o espaço em disco e faça um backup em Configurações > Dados do sistema.',
+        'warning'
+      );
+    });
+  }, []);
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));

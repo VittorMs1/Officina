@@ -1,5 +1,24 @@
-import {createRoot} from 'react-dom/client';
+import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { initDataStore } from './data/dataStore';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+const root = createRoot(document.getElementById('root')!);
+
+// Load all saved data into memory before the first render.
+initDataStore()
+  .then(() => root.render(<App />))
+  .catch((error) => {
+    console.error(error);
+    root.render(
+      <div style={{ padding: 32, fontFamily: 'sans-serif' }}>
+        <h1 style={{ fontSize: 18, fontWeight: 600 }}>
+          Não foi possível abrir os dados do GestorAuto
+        </h1>
+        <p style={{ marginTop: 8, fontSize: 14 }}>
+          Feche e abra o sistema novamente. Se o problema continuar, entre em
+          contato com o suporte.
+        </p>
+      </div>
+    );
+  });

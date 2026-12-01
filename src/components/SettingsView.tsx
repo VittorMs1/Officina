@@ -4,6 +4,7 @@ import {
   Building2,
   Check,
   Database,
+  Download,
   ImagePlus,
   LucideIcon,
   Monitor,
@@ -12,6 +13,7 @@ import {
   RotateCcw,
   Sun,
   Trash2,
+  Upload,
   Wallet,
   Wrench,
 } from 'lucide-react';
@@ -21,6 +23,18 @@ import { getThemePref, setThemePref, subscribeTheme, ThemePref } from '../utils/
 import { ForecastSettings } from '../utils/forecast';
 import { readForecastSettings, writeForecastSettings } from './ForecastPanel';
 import { WARRANTY_OPTIONS } from './OSModals';
+import { ConfirmDialog } from './ConfirmDialog';
+import {
+  BackupFile,
+  BackupSummary,
+  DATA_KEYS,
+  downloadBackup,
+  getBackendKind,
+  parseBackup,
+  readData,
+  restoreBackup,
+  summarizeBackup,
+} from '../data/dataStore';
 
 type SectionId = 'oficina' | 'aparencia' | 'operacao' | 'financeiro' | 'sistema';
 
@@ -29,7 +43,7 @@ const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: Lucide
   { id: 'aparencia', label: 'Aparência', hint: 'Tema claro ou escuro', icon: Palette },
   { id: 'operacao', label: 'Operação', hint: 'Comissão e garantia', icon: Wrench },
   { id: 'financeiro', label: 'Financeiro', hint: 'Caixa e previsão', icon: Wallet },
-  { id: 'sistema', label: 'Dados do sistema', hint: 'Restaurar exemplos', icon: Database },
+  { id: 'sistema', label: 'Dados do sistema', hint: 'Backup e restauração', icon: Database },
 ];
 
 interface SettingsViewProps {
@@ -636,16 +650,152 @@ function FinanceSection({
   );
 }
 
+const BACKUP_STALE_DAYS = 7;
+
+function formatDateTimeBR(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onRequestResetDemo'>) {
+  const isDesktop = getBackendKind() === 'sqlite';
+  const [lastBackup, setLastBackup] = useState(() =>
+    readData<string | null>(DATA_KEYS.lastBackup, null)
+  );
+  const [pending, setPending] = useState<{ backup: BackupFile; summary: BackupSummary } | null>(
+    null
+  );
+  const [restoreError, setRestoreError] = useState('');
+  const [restoring, setRestoring] = useState(false);
+
+  const daysSinceBackup = lastBackup
+    ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86_400_000)
+    : null;
+  const backupIsStale = daysSinceBackup === null || daysSinceBackup >= BACKUP_STALE_DAYS;
+
+  const handleBackup = () => {
+    downloadBackup();
+    setLastBackup(new Date().toISOString());
+  };
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow picking the same file again
+    if (!file) return;
+    setRestoreError('');
+    try {
+      const backup = parseBackup(await file.text());
+      setPending({ backup, summary: summarizeBackup(backup) });
+    } catch (err) {
+      setRestoreError(err instanceof Error ? err.message : 'Não foi possível ler o arquivo.');
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    if (!pending) return;
+    setRestoring(true);
+    try {
+      await restoreBackup(pending.backup);
+      window.location.reload();
+    } catch {
+      setRestoring(false);
+      setPending(null);
+      setRestoreError('Não foi possível restaurar o backup. Nenhum dado foi perdido; tente novamente.');
+    }
+  };
+
   return (
     <div className="space-y-5">
       <Card title="Onde ficam os dados">
         <p className="text-sm text-slate-600 leading-relaxed">
-          Os cadastros, OS e lançamentos ficam salvos neste computador, no navegador.
-          Limpar os dados de navegação apaga tudo. Use sempre o mesmo computador e
-          navegador para acessar o sistema.
+          {isDesktop
+            ? 'Os cadastros, OS e lançamentos ficam salvos em um banco de dados neste computador. Faça backups com frequência e guarde uma cópia fora dele (pendrive, Google Drive, e-mail).'
+            : 'Os cadastros, OS e lançamentos ficam salvos neste computador, no navegador. Limpar os dados de navegação apaga tudo, então faça backups com frequência e use sempre o mesmo computador e navegador.'}
         </p>
       </Card>
+
+      <Card
+        title="Backup"
+        description="Uma cópia completa dos dados em um arquivo, para guardar ou levar para outro computador."
+      >
+        <div className="divide-y divide-slate-100">
+          <SettingRow
+            label="Fazer backup agora"
+            help={
+              lastBackup
+                ? `Último backup: ${formatDateTimeBR(lastBackup)}.`
+                : 'Nenhum backup feito neste computador ainda.'
+            }
+          >
+            <button
+              type="button"
+              onClick={handleBackup}
+              className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+            >
+              <Download className="w-4 h-4" />
+              Baixar backup
+            </button>
+          </SettingRow>
+
+          <SettingRow
+            label="Restaurar um backup"
+            help="Substitui todos os dados atuais pelos do arquivo. Antes de confirmar, você vê o que tem nele."
+          >
+            <label className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
+              <Upload className="w-4 h-4" />
+              Escolher arquivo
+              <input
+                type="file"
+                accept=".json,application/json"
+                onChange={handleFile}
+                className="sr-only"
+              />
+            </label>
+          </SettingRow>
+        </div>
+
+        {backupIsStale && (
+          <div className="mt-4 flex items-start gap-2.5 p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-800">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              {daysSinceBackup === null
+                ? 'Recomendado: faça o primeiro backup agora e repita pelo menos uma vez por semana.'
+                : `O último backup foi há ${daysSinceBackup} dias. Recomendado: pelo menos uma vez por semana.`}
+            </span>
+          </div>
+        )}
+
+        {restoreError && (
+          <div className="mt-4 flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{restoreError}</span>
+          </div>
+        )}
+      </Card>
+
+      {pending && (
+        <ConfirmDialog
+          title="Restaurar este backup?"
+          description={
+            `Backup de ${formatDateTimeBR(pending.summary.criadoEm)}` +
+            (pending.summary.oficina ? ` (${pending.summary.oficina})` : '') +
+            `: ${pending.summary.ordens} OS, ${pending.summary.clientes} clientes, ` +
+            `${pending.summary.pecas} itens de estoque e ${pending.summary.lancamentos} lançamentos. ` +
+            'Todos os dados atuais serão substituídos e você precisará entrar novamente. ' +
+            'Se quiser, cancele e baixe um backup dos dados atuais antes.'
+          }
+          confirmLabel={restoring ? 'Restaurando…' : 'Substituir dados'}
+          onCancel={() => !restoring && setPending(null)}
+          onConfirm={() => !restoring && handleConfirmRestore()}
+        />
+      )}
 
       <section className="bg-surface border border-red-200 rounded-xl overflow-hidden">
         <div className="px-6 py-4 border-b border-red-200 bg-red-50">
