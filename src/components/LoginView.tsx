@@ -7,8 +7,9 @@ import {
   Lock,
   Mail,
   ShieldCheck,
+  Wrench,
 } from 'lucide-react';
-import { AuthUser } from '../types';
+import { AuthUser, WorkshopProfile } from '../types';
 
 export interface StoredAccount {
   id: string;
@@ -18,14 +19,18 @@ export interface StoredAccount {
   cargo: AuthUser['cargo'];
 }
 
-const ACCOUNTS_STORAGE_KEY = 'mvs_auth_accounts_v1';
+const ACCOUNTS_STORAGE_KEY = 'gestorauto_auth_accounts_v1';
+
+/** First-access login for a new installation. */
+const DEFAULT_EMAIL = 'admin@gestorauto.com.br';
+const DEFAULT_PASSWORD = 'admin123';
 
 const DEFAULT_ACCOUNTS: StoredAccount[] = [
   {
     id: 'usr-admin',
-    nome: 'Marcos Vinicius (Admin)',
-    email: 'admin@mvs.com.br',
-    senha: 'mvs1234',
+    nome: 'Administrador',
+    email: DEFAULT_EMAIL,
+    senha: DEFAULT_PASSWORD,
     cargo: 'Administrador',
   },
 ];
@@ -44,10 +49,12 @@ function loadAccounts(): StoredAccount[] {
 }
 
 interface LoginViewProps {
+  /** Shown in the side panel footer once the workshop fills its details. */
+  workshop: WorkshopProfile;
   onLoginSuccess: (user: AuthUser) => void;
 }
 
-export function LoginView({ onLoginSuccess }: LoginViewProps) {
+export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
   const [email, setEmail] = useState('');
   const [senha, setSenha] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -87,8 +94,8 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
   };
 
   const handleFillDefault = () => {
-    setEmail('admin@mvs.com.br');
-    setSenha('mvs1234');
+    setEmail(DEFAULT_EMAIL);
+    setSenha(DEFAULT_PASSWORD);
     setError('');
     setInfo('Credenciais padrão preenchidas. Clique em Entrar para acessar.');
   };
@@ -99,17 +106,15 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
       <aside className="theme-original hidden lg:flex lg:w-[44%] xl:w-[42%] bg-slate-900 text-slate-100 flex-col justify-between p-12 border-r border-slate-800">
         <div>
           <div className="flex items-center gap-3">
-            <img
-              src="/assets/brand/mvs-simbolo.png"
-              alt=""
-              className="w-10 h-10 rounded-xl shrink-0 ring-1 ring-white/10"
-            />
+            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+              <Wrench className="w-5 h-5" />
+            </div>
             <div>
               <div className="text-lg font-bold font-display tracking-tight text-white">
-                MVS Soluções Automotivas
+                GestorAuto
               </div>
               <div className="text-xs text-slate-400">
-                Sistema de Gestão Operacional
+                Gestão para Oficinas Mecânicas
               </div>
             </div>
           </div>
@@ -147,25 +152,49 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
           </div>
         </div>
 
-        <div className="pt-8 border-t border-slate-800 text-xs text-slate-400 space-y-1">
-          <div className="font-semibold text-slate-200">
-            MVS Soluções Automotivas
+        {workshop.nome && (
+          <div className="pt-8 border-t border-slate-800 text-xs text-slate-400 space-y-1">
+            <div className="flex items-center gap-2.5">
+              {workshop.logo && (
+                <img
+                  src={workshop.logo}
+                  alt=""
+                  className="w-8 h-8 object-contain shrink-0"
+                />
+              )}
+              <div className="font-semibold text-slate-200">{workshop.nome}</div>
+            </div>
+            {(workshop.endereco || workshop.cnpj) && (
+              <div>
+                {[workshop.endereco, workshop.cnpj && `CNPJ: ${workshop.cnpj}`]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </div>
+            )}
+            {workshop.telefone && <div>Tel./WhatsApp: {workshop.telefone}</div>}
           </div>
-          <div>Araripe Macedo, 567 — Jóquei Clube · CNPJ: 46.215.635/0001-07</div>
-          <div>Tel./WhatsApp: (85) 92181-5134</div>
-        </div>
+        )}
       </aside>
 
-      {/* Right Auth Form Panel: logo oficial sobre fundo preto */}
-      <main className="flex-1 flex items-center justify-center p-6 sm:p-10 bg-black">
-        <div className="w-full max-w-md space-y-8">
-          <img
-            src="/assets/brand/mvs-logo-horizontal.png"
-            alt="MVS Soluções Automotivas"
-            className="w-full max-w-sm mx-auto"
-          />
+      {/* Right Auth Form Panel */}
+      <main className="flex-1 flex items-center justify-center p-6 sm:p-10">
+        <div className="w-full max-w-md space-y-6">
+          {/* Mobile Brand Header */}
+          <div className="lg:hidden flex items-center gap-3 justify-center">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
+              <Wrench className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="text-base font-bold font-display text-slate-900">
+                GestorAuto
+              </div>
+              <div className="text-xs text-slate-500">
+                {workshop.nome || 'Gestão para Oficinas'}
+              </div>
+            </div>
+          </div>
 
-          <div className="bg-surface rounded-2xl shadow-2xl shadow-black/60 overflow-hidden">
+          <div className="bg-surface border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="px-6 pt-6 pb-4 border-b border-slate-100">
               <h2 className="text-lg font-bold font-display text-slate-900">
                 Acesso ao Sistema
@@ -200,7 +229,7 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="admin@mvs.com.br"
+                    placeholder="seu@email.com.br"
                     autoComplete="email"
                     className="w-full pl-9 pr-3 py-2.5 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                   />
@@ -248,10 +277,10 @@ export function LoginView({ onLoginSuccess }: LoginViewProps) {
                 <div className="bg-slate-50 border border-slate-200 rounded-lg p-3 flex items-center justify-between gap-3">
                   <div className="text-[11px] text-slate-600 leading-relaxed">
                     <span className="font-semibold text-slate-800 block">
-                      Acesso padrão da oficina:
+                      Primeiro acesso:
                     </span>
-                    <span className="font-mono">admin@mvs.com.br</span> ·{' '}
-                    <span className="font-mono">mvs1234</span>
+                    <span className="font-mono">{DEFAULT_EMAIL}</span> ·{' '}
+                    <span className="font-mono">{DEFAULT_PASSWORD}</span>
                   </div>
                   <button
                     type="button"

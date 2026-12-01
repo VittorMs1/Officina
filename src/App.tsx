@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Building2,
   CheckCircle2,
   ClipboardList,
   DollarSign,
@@ -11,6 +12,7 @@ import {
   Plus,
   RotateCcw,
   Users,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
@@ -25,6 +27,7 @@ import {
   ServiceOrder,
   ToastMessage,
   Vehicle,
+  WorkshopProfile,
 } from './types';
 import {
   HISTORICAL_CASHFLOW,
@@ -53,6 +56,7 @@ import {
 } from './components/OSModals';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ThemeToggle } from './components/ThemeToggle';
+import { WorkshopSettingsModal } from './components/WorkshopSettingsModal';
 
 interface NavItem {
   id: ModuleId;
@@ -100,14 +104,24 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+// The workshop fills these in "Dados da Oficina"; empty until then.
+const EMPTY_WORKSHOP: WorkshopProfile = {
+  nome: '',
+  endereco: '',
+  cnpj: '',
+  telefone: '',
+  email: '',
+};
+
 const STORAGE_KEYS = {
-  auth: 'mvs_auth_session_v1',
-  clients: 'mvs_data_clients_v2',
-  parts: 'mvs_data_parts_v2',
-  orders: 'mvs_data_orders_v2',
-  finance: 'mvs_data_finance_v2',
-  commission: 'mvs_pref_commission_v2',
-  cashClosings: 'mvs_data_cash_closings_v1',
+  auth: 'gestorauto_auth_session_v1',
+  clients: 'gestorauto_data_clients_v2',
+  parts: 'gestorauto_data_parts_v2',
+  orders: 'gestorauto_data_orders_v2',
+  finance: 'gestorauto_data_finance_v2',
+  commission: 'gestorauto_pref_commission_v2',
+  cashClosings: 'gestorauto_data_cash_closings_v1',
+  workshop: 'gestorauto_data_workshop_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -160,6 +174,10 @@ export default function App() {
   const [cashClosings, setCashClosings] = useState<CashClosing[]>(() =>
     readStorage<CashClosing[]>(STORAGE_KEYS.cashClosings, [])
   );
+  const [workshop, setWorkshop] = useState<WorkshopProfile>(() =>
+    readStorage<WorkshopProfile>(STORAGE_KEYS.workshop, EMPTY_WORKSHOP)
+  );
+  const [workshopModalOpen, setWorkshopModalOpen] = useState(false);
 
   // Persist changes automatically
   useEffect(() => {
@@ -193,6 +211,10 @@ export default function App() {
   useEffect(() => {
     writeStorage(STORAGE_KEYS.cashClosings, cashClosings);
   }, [cashClosings]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.workshop, workshop);
+  }, [workshop]);
 
   // Global OS & module creation modals
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
@@ -252,6 +274,7 @@ export default function App() {
   if (!authUser) {
     return (
       <LoginView
+        workshop={workshop}
         onLoginSuccess={(user) => {
           setAuthUser(user);
           setActiveModule('ordens');
@@ -751,14 +774,19 @@ export default function App() {
       {/* Brand Header */}
       <div className="h-16 px-6 flex items-center justify-between border-b border-slate-800 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <img
-            src="/assets/brand/mvs-simbolo.png"
-            alt=""
-            className="w-8 h-8 rounded-lg shrink-0 ring-1 ring-white/10"
-          />
-          <span className="text-sm font-bold font-display tracking-tight text-white leading-tight">
-            MVS Soluções Automotivas
-          </span>
+          <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center shrink-0">
+            <Wrench className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <div className="text-sm font-bold font-display tracking-tight text-white leading-tight">
+              GestorAuto
+            </div>
+            {workshop.nome && (
+              <div className="text-[11px] text-slate-400 truncate">
+                {workshop.nome}
+              </div>
+            )}
+          </div>
         </div>
         <button
           type="button"
@@ -848,6 +876,18 @@ export default function App() {
 
         <button
           type="button"
+          onClick={() => setWorkshopModalOpen(true)}
+          className="w-full py-1.5 px-2.5 text-[11px] font-medium text-slate-300 hover:text-white hover:bg-slate-800 rounded-md transition-colors flex items-center gap-1.5"
+        >
+          <Building2 className="w-3 h-3" />
+          Dados da Oficina
+          {!workshop.nome && (
+            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-amber-400" aria-label="Pendente" />
+          )}
+        </button>
+
+        <button
+          type="button"
           onClick={() => setConfirmResetOpen(true)}
           className="w-full py-1.5 px-2.5 text-[11px] font-medium text-slate-400 hover:text-slate-200 hover:bg-slate-800 rounded-md transition-colors flex items-center gap-1.5"
         >
@@ -893,7 +933,7 @@ export default function App() {
             </button>
             <div className="flex items-center gap-2 text-sm min-w-0">
               <span className="hidden sm:inline text-slate-400 whitespace-nowrap">
-                MVS Soluções Automotivas
+                {workshop.nome || 'GestorAuto'}
               </span>
               <span
                 aria-hidden="true"
@@ -942,6 +982,7 @@ export default function App() {
               serviceOrders={serviceOrders}
               clients={clients}
               parts={parts}
+              workshop={workshop}
               onOpenNewOS={() => setIsNewOSOpen(true)}
               onEditOS={(os) => setEditingOS(os)}
               onDeleteOS={handleDeleteOS}
@@ -1036,6 +1077,8 @@ export default function App() {
         <ReceiptModal
           os={receiptOS}
           client={clients.find((c) => c.id === receiptOS.clienteId)}
+          workshop={workshop}
+          onEditWorkshop={() => setWorkshopModalOpen(true)}
           onClose={() => setReceiptOS(null)}
           onCopiedWhatsApp={(osNumber) =>
             pushToast(
@@ -1044,6 +1087,22 @@ export default function App() {
               'success'
             )
           }
+        />
+      )}
+
+      {workshopModalOpen && (
+        <WorkshopSettingsModal
+          profile={workshop}
+          onClose={() => setWorkshopModalOpen(false)}
+          onSave={(profile) => {
+            setWorkshop(profile);
+            setWorkshopModalOpen(false);
+            pushToast(
+              'Dados da oficina salvos',
+              'Recibos e mensagens já saem com as novas informações.',
+              'success'
+            );
+          }}
         />
       )}
 

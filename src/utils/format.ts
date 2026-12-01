@@ -6,6 +6,7 @@ import {
   Part,
   ServiceOrder,
   Vehicle,
+  WorkshopProfile,
 } from '../types';
 
 const brlFormatter = new Intl.NumberFormat('pt-BR', {
@@ -157,7 +158,8 @@ function fallbackCopy(text: string) {
 
 export function buildWhatsAppOSMessage(
   os: ServiceOrder,
-  client?: Client
+  client?: Client,
+  workshop?: WorkshopProfile
 ): string {
   const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
   const { totalServicos, totalPecas, subtotal, desconto, totalGeral } =
@@ -171,7 +173,7 @@ export function buildWhatsAppOSMessage(
         : 'ORDEM DE SERVIÇO';
 
   const lines: string[] = [
-    `*MVS Soluções Automotivas*`,
+    ...(workshop?.nome ? [`*${workshop.nome}*`] : []),
     `${titulo} — *${os.numero}*`,
     `Data: ${formatDateBR(os.dataAbertura)}`,
   ];
@@ -238,10 +240,13 @@ export function buildWhatsAppOSMessage(
     );
   }
 
-  lines.push(
-    ``,
-    `Araripe Macedo, 567 — Jóquei Clube | WhatsApp: (85) 92181-5134`
-  );
+  const contact = [
+    workshop?.endereco,
+    workshop?.telefone ? `WhatsApp: ${workshop.telefone}` : '',
+  ].filter(Boolean);
+  if (contact.length > 0) {
+    lines.push(``, contact.join(' | '));
+  }
 
   if (os.status === 'Orçamento') {
     lines.push(`Podemos aprovar este orçamento para iniciar o serviço?`);
@@ -298,7 +303,7 @@ export function exportFinanceToCSV(entries: FinancialEntry[]): void {
   link.href = url;
   link.setAttribute(
     'download',
-    `extrato-mvs-solucoes-${getTodayISO()}.csv`
+    `extrato-financeiro-${getTodayISO()}.csv`
   );
   document.body.appendChild(link);
   link.click();

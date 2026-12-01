@@ -19,7 +19,7 @@ interface ForecastPanelProps {
   onNavigate: (module: ModuleId) => void;
 }
 
-const SETTINGS_KEY = 'mvs_pref_forecast_v1';
+const SETTINGS_KEY = 'gestorauto_pref_forecast_v1';
 const DEFAULT_SETTINGS: ForecastSettings = {
   horizonDays: 30,
   approvalRate: 60,

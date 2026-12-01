@@ -168,3 +168,14 @@ export interface ToastMessage {
   description?: string;
   variant: 'success' | 'info' | 'warning';
 }
+
+/** Details of the workshop using GestorAuto; printed on receipts and messages. */
+export interface WorkshopProfile {
+  nome: string;
+  endereco: string;
+  cnpj: string;
+  telefone: string;
+  email: string;
+  /** Logo as a data URL (resized on upload to keep storage small). */
+  logo?: string;
+}

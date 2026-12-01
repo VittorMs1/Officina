@@ -20,7 +20,13 @@ import {
   User,
   Wrench,
 } from 'lucide-react';
-import { Client, OSStatus, Part, ServiceOrder } from '../types';
+import {
+  Client,
+  OSStatus,
+  Part,
+  ServiceOrder,
+  WorkshopProfile,
+} from '../types';
 import { MECHANICS } from '../data/mockData';
 import {
   buildWhatsAppOSMessage,
@@ -41,6 +47,8 @@ interface ServiceOrdersViewProps {
   clients: Client[];
   /** Used to compute each OS's profit (cost of parts). */
   parts: Part[];
+  /** Workshop details added to WhatsApp messages. */
+  workshop: WorkshopProfile;
   onOpenNewOS: () => void;
   onEditOS: (os: ServiceOrder) => void;
   onDeleteOS: (osId: string) => void;
@@ -93,6 +101,7 @@ export function ServiceOrdersView({
   serviceOrders,
   clients,
   parts,
+  workshop,
   onOpenNewOS,
   onEditOS,
   onDeleteOS,
@@ -129,7 +138,7 @@ export function ServiceOrdersView({
 
   const handleQuickWhatsApp = async (os: ServiceOrder) => {
     const { client } = getClientAndVehicle(os);
-    const message = buildWhatsAppOSMessage(os, client);
+    const message = buildWhatsAppOSMessage(os, client, workshop);
     await copyTextToClipboard(message);
     onCopiedWhatsApp(os.numero, os.status === 'Orçamento');
   };

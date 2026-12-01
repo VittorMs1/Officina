@@ -29,6 +29,7 @@ import {
   PaymentMethod,
   ServiceOrder,
   Vehicle,
+  WorkshopProfile,
 } from '../types';
 import { MECHANICS } from '../data/mockData';
 import {
@@ -1468,15 +1469,20 @@ export function CloseOSModal({
 interface ReceiptModalProps {
   os: ServiceOrder;
   client?: Client;
+  workshop: WorkshopProfile;
   onClose: () => void;
   onCopiedWhatsApp?: (osNumber: string) => void;
+  /** Opens "Dados da Oficina" when the receipt header is still empty. */
+  onEditWorkshop?: () => void;
 }
 
 export function ReceiptModal({
   os,
   client,
+  workshop,
   onClose,
   onCopiedWhatsApp,
+  onEditWorkshop,
 }: ReceiptModalProps) {
   const [copied, setCopied] = useState(false);
   const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
@@ -1484,7 +1490,7 @@ export function ReceiptModal({
     calculateOSBreakdown(os);
 
   const handleCopyWhatsApp = async () => {
-    const message = buildWhatsAppOSMessage(os, client);
+    const message = buildWhatsAppOSMessage(os, client, workshop);
     await copyTextToClipboard(message);
     setCopied(true);
     onCopiedWhatsApp?.(os.numero);
@@ -1542,23 +1548,45 @@ export function ReceiptModal({
 
         {/* Printable Document Body */}
         <div className="overflow-y-auto p-8 space-y-6 text-slate-900">
-          {/* Header (preserves custom MVS Soluções Automotivas details) */}
+          {!workshop.nome && (
+            <div className="no-print flex items-center justify-between gap-3 p-3 rounded-lg border border-dashed border-amber-300 bg-amber-50 text-xs text-slate-700">
+              <span>
+                O recibo está sem os dados da oficina. Preencha nome, endereço e
+                contato para aparecerem aqui.
+              </span>
+              {onEditWorkshop && (
+                <button
+                  type="button"
+                  onClick={onEditWorkshop}
+                  className="px-2.5 py-1.5 font-semibold text-amber-700 bg-surface border border-amber-300 rounded-md hover:bg-amber-100 whitespace-nowrap shrink-0"
+                >
+                  Preencher dados
+                </button>
+              )}
+            </div>
+          )}
+
+          {/* Header: the workshop's own details (Dados da Oficina) */}
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
-            <div className="flex items-center gap-3">
-              <img
-                src="/assets/brand/mvs-simbolo.png"
-                alt="MVS Soluções Automotivas"
-                className="w-14 h-14 rounded-lg shrink-0"
-              />
-              <div>
-                <h1 className="text-lg font-bold font-display tracking-tight text-slate-900">
-                  MVS Soluções Automotivas
-                </h1>
+            <div className="flex items-center gap-3 min-w-0">
+              {workshop.logo && (
+                <img
+                  src={workshop.logo}
+                  alt={workshop.nome}
+                  className="w-16 h-16 object-contain shrink-0"
+                />
+              )}
+              <div className="min-w-0">
+                {workshop.nome && (
+                  <h1 className="text-lg font-bold font-display tracking-tight text-slate-900">
+                    {workshop.nome}
+                  </h1>
+                )}
                 <div className="text-xs text-slate-500 leading-relaxed mt-0.5">
-                  <p>Araripe Macedo, 567 — Jóquei Clube</p>
-                  <p>CNPJ: 46.215.635/0001-07</p>
-                  <p>Tel./WhatsApp: (85) 92181-5134</p>
-                  <p className="break-all">Mvssolucoesautomotivas@hotmail.com</p>
+                  {workshop.endereco && <p>{workshop.endereco}</p>}
+                  {workshop.cnpj && <p>CNPJ: {workshop.cnpj}</p>}
+                  {workshop.telefone && <p>Tel./WhatsApp: {workshop.telefone}</p>}
+                  {workshop.email && <p className="break-all">{workshop.email}</p>}
                 </div>
               </div>
             </div>

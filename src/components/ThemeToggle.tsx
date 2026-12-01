@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Moon, Sun } from 'lucide-react';
 
 /** Same key read by the inline script in index.html (applies the theme before React loads). */
-const THEME_STORAGE_KEY = 'mvs_pref_theme_v1';
+const THEME_STORAGE_KEY = 'gestorauto_pref_theme_v1';
 
 type Theme = 'light' | 'dark';
 

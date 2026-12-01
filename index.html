@@ -2,12 +2,11 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/png" href="/assets/brand/mvs-simbolo.png" />
-    <link rel="apple-touch-icon" href="/assets/brand/mvs-simbolo.png" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MVS Soluções Automotivas — Gestão para Oficina Mecânica</title>
+    <title>GestorAuto — Gestão para Oficinas Mecânicas</title>
     <meta name="description" content="Sistema completo de gestão para oficina mecânica com Dashboard, Ordens de Serviço, Clientes e Veículos, Estoque e Financeiro." />
-    <meta property="og:title" content="MVS Soluções Automotivas — Gestão para Oficina Mecânica" />
+    <meta property="og:title" content="GestorAuto — Gestão para Oficinas Mecânicas" />
     <meta property="og:description" content="Sistema completo de gestão para oficina mecânica com Dashboard, Ordens de Serviço, Clientes e Veículos, Estoque e Financeiro." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
@@ -18,10 +17,23 @@
       rel="stylesheet"
     />
     <script>
-      // Apply the saved theme (or the OS preference) before the app renders
+      // 1) One-time move of data saved under the old key names (mvs_*) to gestorauto_*
+      // 2) Apply the saved theme (or the OS preference) before the app renders
       (function () {
         try {
-          var saved = localStorage.getItem('mvs_pref_theme_v1');
+          for (var i = localStorage.length - 1; i >= 0; i--) {
+            var oldKey = localStorage.key(i);
+            if (oldKey && oldKey.indexOf('mvs_') === 0) {
+              var newKey = 'gestorauto_' + oldKey.slice(4);
+              if (localStorage.getItem(newKey) === null) {
+                localStorage.setItem(newKey, localStorage.getItem(oldKey));
+              }
+              localStorage.removeItem(oldKey);
+            }
+          }
+        } catch (e) {}
+        try {
+          var saved = localStorage.getItem('gestorauto_pref_theme_v1');
           var dark = saved
             ? saved === 'dark'
             : window.matchMedia('(prefers-color-scheme: dark)').matches;
