@@ -57,6 +57,7 @@ import {
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ThemeToggle } from './components/ThemeToggle';
 import { SettingsView } from './components/SettingsView';
+import { UpdateNotice } from './components/UpdateNotice';
 import {
   DATA_KEYS,
   isDesktopApp,
@@ -1146,6 +1147,8 @@ export default function App() {
           onConfirm={handleResetDemoData}
         />
       )}
+
+      {isDesktopApp() && <UpdateNotice />}
 
       {/* Toast Notifications */}
       {toasts.length > 0 && (

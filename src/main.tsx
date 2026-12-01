@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { chooseBackend, initDataStore } from './data/dataStore';
+import { chooseBackend, initDataStore, isDesktopApp } from './data/dataStore';
 import './index.css';
 
 const root = createRoot(document.getElementById('root')!);
@@ -8,7 +8,15 @@ const root = createRoot(document.getElementById('root')!);
 // Load all saved data into memory before the first render.
 chooseBackend()
   .then((backend) => initDataStore(backend))
-  .then(() => root.render(<App />))
+  .then(() => {
+    root.render(<App />);
+    if (isDesktopApp()) {
+      // Automatic backups + safe close (desktop only, loaded on demand).
+      import('./data/desktop')
+        .then(({ startDesktopServices }) => startDesktopServices())
+        .catch((error) => console.error(error));
+    }
+  })
   .catch((error) => {
     console.error(error);
     root.render(

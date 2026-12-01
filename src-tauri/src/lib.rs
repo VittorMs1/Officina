@@ -1,3 +1,5 @@
+mod backups;
+
 use tauri_plugin_sql::{Migration, MigrationKind};
 
 /// Banco local da oficina. O arquivo fica na pasta de dados do app:
@@ -27,6 +29,14 @@ pub fn run() {
         .add_migrations(DATABASE_URL, migrations())
         .build(),
     )
+    .plugin(tauri_plugin_updater::Builder::new().build())
+    .plugin(tauri_plugin_process::init())
+    .invoke_handler(tauri::generate_handler![
+      backups::save_auto_backup,
+      backups::list_auto_backups,
+      backups::read_auto_backup,
+      backups::open_backups_folder,
+    ])
     .setup(|app| {
       if cfg!(debug_assertions) {
         app.handle().plugin(

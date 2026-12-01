@@ -5,11 +5,13 @@ import {
   Check,
   Database,
   Download,
+  FolderOpen,
   ImagePlus,
   LucideIcon,
   Monitor,
   Moon,
   Palette,
+  RefreshCw,
   RotateCcw,
   Sun,
   Trash2,
@@ -18,7 +20,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { SystemPreferences, WorkshopProfile } from '../types';
-import { formatBRL } from '../utils/format';
+import { formatBRL, formatDateBR, getTodayISO } from '../utils/format';
 import { getThemePref, setThemePref, subscribeTheme, ThemePref } from '../utils/theme';
 import { ForecastSettings } from '../utils/forecast';
 import { readForecastSettings, writeForecastSettings } from './ForecastPanel';
@@ -652,6 +654,224 @@ function FinanceSection({
 
 const BACKUP_STALE_DAYS = 7;
 
+/** Desktop only: current version and manual update check. */
+function UpdatesCard() {
+  type UpdaterModule = typeof import('../data/updater');
+  const [mod, setMod] = useState<UpdaterModule | null>(null);
+  const [version, setVersion] = useState('');
+  const [status, setStatus] = useState<
+    | { kind: 'idle' }
+    | { kind: 'checking' }
+    | { kind: 'latest' }
+    | { kind: 'available'; update: import('../data/updater').Update }
+    | { kind: 'installing'; progress: number | null }
+    | { kind: 'error'; message: string }
+  >({ kind: 'idle' });
+
+  useEffect(() => {
+    let alive = true;
+    import('../data/updater')
+      .then(async (m) => {
+        if (!alive) return;
+        setMod(m);
+        setVersion(await m.getAppVersion());
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleCheck = async () => {
+    if (!mod) return;
+    setStatus({ kind: 'checking' });
+    try {
+      const update = await mod.checkForUpdate();
+      setStatus(update ? { kind: 'available', update } : { kind: 'latest' });
+    } catch {
+      setStatus({
+        kind: 'error',
+        message: 'Não foi possível verificar agora. Confira a conexão com a internet.',
+      });
+    }
+  };
+
+  const handleInstall = async () => {
+    if (!mod || status.kind !== 'available') return;
+    const { update } = status;
+    setStatus({ kind: 'installing', progress: 0 });
+    try {
+      await mod.installUpdate(update, (progress) => setStatus({ kind: 'installing', progress }));
+    } catch {
+      setStatus({ kind: 'error', message: 'Não foi possível instalar a atualização. Tente de novo.' });
+    }
+  };
+
+  return (
+    <Card title="Versão e atualizações">
+      <SettingRow
+        label={version ? `GestorAuto ${version}` : 'GestorAuto'}
+        help={
+          status.kind === 'checking'
+            ? 'Procurando atualizações…'
+            : status.kind === 'latest'
+              ? 'Você já está na versão mais recente.'
+              : status.kind === 'available'
+                ? `Versão ${status.update.version} disponível. Os dados são salvos e copiados antes de atualizar.`
+                : status.kind === 'installing'
+                  ? status.progress === 100
+                    ? 'Instalando… o programa vai reabrir sozinho.'
+                    : `Baixando… ${status.progress ?? ''}${status.progress !== null ? '%' : ''}`
+                  : status.kind === 'error'
+                    ? status.message
+                    : 'O programa procura atualizações sozinho sempre que é aberto.'
+        }
+      >
+        {status.kind === 'available' ? (
+          <button
+            type="button"
+            onClick={handleInstall}
+            className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <Download className="w-4 h-4" />
+            Atualizar agora
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={handleCheck}
+            disabled={!mod || status.kind === 'checking' || status.kind === 'installing'}
+            className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5 whitespace-nowrap"
+          >
+            <RefreshCw className={`w-4 h-4 ${status.kind === 'checking' ? 'animate-spin' : ''}`} />
+            Verificar atualizações
+          </button>
+        )}
+      </SettingRow>
+    </Card>
+  );
+}
+
+/** Desktop only: daily backups the program makes by itself. */
+function AutoBackupsCard({
+  onRestore,
+  onError,
+}: {
+  onRestore: (backupText: string) => void;
+  onError: (message: string) => void;
+}) {
+  type DesktopModule = typeof import('../data/desktop');
+  const [desktop, setDesktop] = useState<DesktopModule | null>(null);
+  const [backups, setBackups] = useState<Array<{ fileName: string; sizeBytes: number }> | null>(
+    null
+  );
+  const [showAll, setShowAll] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    import('../data/desktop')
+      .then(async (mod) => {
+        if (!alive) return;
+        setDesktop(mod);
+        // Make sure today's copy exists before listing.
+        await mod.runAutoBackup().catch(() => false);
+        const list = await mod.listAutoBackups();
+        if (alive) setBackups(list);
+      })
+      .catch(() => alive && setBackups([]));
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleRestore = async (fileName: string) => {
+    if (!desktop || busy) return;
+    setBusy(true);
+    try {
+      onRestore(await desktop.readAutoBackup(fileName));
+    } catch {
+      onError('Não foi possível abrir esse backup automático.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const visible = backups ? (showAll ? backups : backups.slice(0, 5)) : [];
+  const todayISO = getTodayISO();
+
+  return (
+    <Card
+      title="Backups automáticos"
+      description={`Todo dia, ao abrir o programa, ele guarda uma cópia sozinho. Ficam as últimas ${
+        desktop?.AUTO_BACKUP_KEEP ?? 30
+      }.`}
+      footer={
+        <button
+          type="button"
+          onClick={() =>
+            desktop?.openBackupsFolder().catch(() => onError('Não foi possível abrir a pasta.'))
+          }
+          disabled={!desktop}
+          className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5"
+        >
+          <FolderOpen className="w-4 h-4" />
+          Abrir pasta dos backups
+        </button>
+      }
+    >
+      {backups === null ? (
+        <p className="text-sm text-slate-500">Carregando…</p>
+      ) : backups.length === 0 ? (
+        <p className="text-sm text-slate-500">Nenhum backup automático ainda.</p>
+      ) : (
+        <>
+          <ul className="divide-y divide-slate-100 border border-slate-200 rounded-lg">
+            {visible.map((b) => {
+              const iso = desktop?.backupDateFromName(b.fileName) ?? '';
+              return (
+                <li key={b.fileName} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                  <div className="min-w-0">
+                    <div className="text-sm font-medium text-slate-900 tabular-nums">
+                      {formatDateBR(iso)}
+                      {iso === todayISO && (
+                        <span className="ml-2 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 rounded px-1.5 py-0.5">
+                          hoje
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {(b.sizeBytes / 1024).toLocaleString('pt-BR', { maximumFractionDigits: 0 })} KB
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => handleRestore(b.fileName)}
+                    disabled={busy}
+                    className="px-3 py-1.5 text-xs font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 inline-flex items-center gap-1.5 whitespace-nowrap"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    Restaurar
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          {backups.length > 5 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((v) => !v)}
+              className="mt-3 text-xs font-medium text-blue-700 hover:underline"
+            >
+              {showAll ? 'Mostrar menos' : `Ver todos (${backups.length})`}
+            </button>
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
 function formatDateTimeBR(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -685,17 +905,22 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
     setLastBackup(new Date().toISOString());
   };
 
-  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // allow picking the same file again
-    if (!file) return;
+  /** Validates backup text and opens the confirmation with its summary. */
+  const askToRestore = (text: string) => {
     setRestoreError('');
     try {
-      const backup = parseBackup(await file.text());
+      const backup = parseBackup(text);
       setPending({ backup, summary: summarizeBackup(backup) });
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : 'Não foi possível ler o arquivo.');
     }
+  };
+
+  const handleFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow picking the same file again
+    if (!file) return;
+    askToRestore(await file.text());
   };
 
   const handleConfirmRestore = async () => {
@@ -779,6 +1004,15 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
           </div>
         )}
       </Card>
+
+      {isDesktop && <UpdatesCard />}
+
+      {isDesktop && (
+        <AutoBackupsCard
+          onRestore={askToRestore}
+          onError={(message) => setRestoreError(message)}
+        />
+      )}
 
       {pending && (
         <ConfirmDialog
