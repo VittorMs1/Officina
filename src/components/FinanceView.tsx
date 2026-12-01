@@ -7,13 +7,19 @@ import {
   CheckCircle2,
   Clock,
   Download,
+  Lock,
   Search,
   Trash2,
   TrendingUp,
   Wallet,
   X,
 } from 'lucide-react';
-import { FinancialEntry, FinancialStatus, FinancialType } from '../types';
+import {
+  CashClosing,
+  FinancialEntry,
+  FinancialStatus,
+  FinancialType,
+} from '../types';
 import {
   FINANCE_CATEGORIES_ENTRADA,
   FINANCE_CATEGORIES_SAIDA,
@@ -28,6 +34,7 @@ import {
   isWithinRange,
 } from '../utils/format';
 import { ConfirmDialog } from './ConfirmDialog';
+import { CashClosingModal } from './CashClosingModal';
 import { DateRange, DateRangeFilter } from './DateRangeFilter';
 
 type FinanceTab = 'Todas' | 'Entrada' | 'Saida' | 'Pendente';
@@ -39,6 +46,10 @@ interface FinanceViewProps {
   onDeleteEntry: (entryId: string) => void;
   externalNewModalOpen: boolean;
   onCloseExternalNewModal: () => void;
+  cashClosings: CashClosing[];
+  onSaveCashClosing: (closing: Omit<CashClosing, 'id'>) => void;
+  /** Name recorded as responsible for cash closings. */
+  currentUserName: string;
 }
 
 const PAYMENT_FILTER_OPTIONS: Array<'Todas' | FinancialEntry['formaPagamento']> =
@@ -59,7 +70,12 @@ export function FinanceView({
   onDeleteEntry,
   externalNewModalOpen,
   onCloseExternalNewModal,
+  cashClosings,
+  onSaveCashClosing,
+  currentUserName,
 }: FinanceViewProps) {
+  const [cashClosingOpen, setCashClosingOpen] = useState(false);
+  const todayClosed = cashClosings.some((c) => c.data === getTodayISO());
   const [range, setRange] = useState<DateRange>(() => ({
     start: addDaysISO(-29),
     end: getTodayISO(),
@@ -202,6 +218,28 @@ export function FinanceView({
           >
             <Download className="w-3.5 h-3.5" />
             Exportar CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setCashClosingOpen(true)}
+            className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 ${
+              todayClosed
+                ? 'text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100'
+                : 'text-white bg-blue-600 hover:bg-blue-700'
+            }`}
+            title={
+              todayClosed
+                ? 'O caixa de hoje já foi fechado. Clique para ver ou refazer.'
+                : 'Conferir o caixa do dia'
+            }
+          >
+            {todayClosed ? (
+              <CheckCircle2 className="w-3.5 h-3.5" />
+            ) : (
+              <Lock className="w-3.5 h-3.5" />
+            )}
+            {todayClosed ? 'Caixa de hoje fechado' : 'Fechar Caixa'}
           </button>
         </div>
       </div>
@@ -520,6 +558,19 @@ export function FinanceView({
           onSave={(entry) => {
             onAddEntry(entry);
             onCloseExternalNewModal();
+          }}
+        />
+      )}
+
+      {cashClosingOpen && (
+        <CashClosingModal
+          entries={entries}
+          closings={cashClosings}
+          responsavel={currentUserName}
+          onClose={() => setCashClosingOpen(false)}
+          onSave={(closing) => {
+            onSaveCashClosing(closing);
+            setCashClosingOpen(false);
           }}
         />
       )}

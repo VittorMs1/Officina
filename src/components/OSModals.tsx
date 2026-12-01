@@ -19,8 +19,10 @@ import {
 } from 'lucide-react';
 import {
   Client,
+  FinanceMethod,
   FuelLevel,
   OSPartItem,
+  OSPaymentPlan,
   OSServiceItem,
   OSStatus,
   Part,
@@ -31,12 +33,16 @@ import {
 import { MECHANICS } from '../data/mockData';
 import {
   addDaysISO,
+  buildInstallments,
   buildWhatsAppOSMessage,
   calculateOSBreakdown,
+  calculateOSMargin,
   copyTextToClipboard,
+  describePayment,
   formatBRL,
   formatDateBR,
   formatNumberBR,
+  formatPercentBR,
   getTodayISO,
   normalizePlate,
 } from '../utils/format';
@@ -362,6 +368,7 @@ export function NewOSModal({
       dataPrevisaoEntrega: dataPrevisaoEntrega || undefined,
       dataFechamento: initialOS?.dataFechamento,
       formaPagamento: initialOS?.formaPagamento,
+      pagamento: initialOS?.pagamento,
       desconto: initialOS?.desconto,
       garantiaDias: initialOS?.garantiaDias,
       kmEntrada: !isNaN(parsedKm) && parsedKm >= 0 ? parsedKm : undefined,
@@ -934,16 +941,18 @@ export function NewOSModal({
 /*                               CLOSE OS MODAL                               */
 /* -------------------------------------------------------------------------- */
 
+export interface CloseOSPayload {
+  desconto: number;
+  garantiaDias: number;
+  pagamento: OSPaymentPlan;
+}
+
 interface CloseOSModalProps {
   os: ServiceOrder;
   client?: Client;
+  parts: Part[];
   onClose: () => void;
-  onConfirm: (
-    osId: string,
-    paymentMethod: PaymentMethod,
-    desconto: number,
-    garantiaDias: number
-  ) => void;
+  onConfirm: (osId: string, payload: CloseOSPayload) => void;
 }
 
 const PAYMENT_METHODS: PaymentMethod[] = [
@@ -952,6 +961,18 @@ const PAYMENT_METHODS: PaymentMethod[] = [
   'Cartão de Débito',
   'Dinheiro',
 ];
+
+/** Installments can also be paid by bank slip or transfer. */
+const INSTALLMENT_METHODS: FinanceMethod[] = [
+  'PIX',
+  'Boleto',
+  'Cartão de Crédito',
+  'Transferência',
+  'Dinheiro',
+  'Cartão de Débito',
+];
+
+const MAX_INSTALLMENTS = 12;
 
 const WARRANTY_OPTIONS = [
   { label: 'Sem garantia', days: 0 },
@@ -964,10 +985,17 @@ const WARRANTY_OPTIONS = [
 export function CloseOSModal({
   os,
   client,
+  parts,
   onClose,
   onConfirm,
 }: CloseOSModalProps) {
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('PIX');
+  const [payMode, setPayMode] = useState<'avista' | 'parcelado'>('avista');
+  const [entradaInput, setEntradaInput] = useState('');
+  const [installmentCount, setInstallmentCount] = useState(2);
+  const [firstDue, setFirstDue] = useState(() => addDaysISO(30));
+  const [installmentMethod, setInstallmentMethod] =
+    useState<FinanceMethod>('Boleto');
   const [discountMode, setDiscountMode] = useState<'valor' | 'percent'>('valor');
   const [discountInput, setDiscountInput] = useState('');
   const [garantiaDias, setGarantiaDias] = useState<number>(
@@ -991,6 +1019,45 @@ export function CloseOSModal({
       : Math.min(subtotal, parsedInput);
 
   const totalFinal = Math.max(0, subtotal - computedDiscount);
+
+  const margin = calculateOSMargin(
+    { servicos: os.servicos, pecas: os.pecas, desconto: computedDiscount },
+    parts
+  );
+
+  // Payment plan: "à vista" receives everything now; "parcelado" takes an
+  // optional down payment and sends the rest to contas a receber.
+  const entrada =
+    payMode === 'avista'
+      ? totalFinal
+      : Math.min(
+          totalFinal,
+          Math.max(0, parseFloat((entradaInput || '0').replace(',', '.')) || 0)
+        );
+  const restante = Math.round((totalFinal - entrada) * 100) / 100;
+  const installments =
+    payMode === 'parcelado'
+      ? buildInstallments(restante, installmentCount, firstDue, installmentMethod)
+      : [];
+  const planError =
+    payMode === 'parcelado' && restante <= 0
+      ? 'A entrada cobre o valor total. Use "À vista" ou diminua a entrada.'
+      : payMode === 'parcelado' && !firstDue
+        ? 'Informe o vencimento da 1ª parcela.'
+        : '';
+
+  const handleConfirm = () => {
+    if (planError) return;
+    onConfirm(os.id, {
+      desconto: Number(computedDiscount.toFixed(2)),
+      garantiaDias,
+      pagamento: {
+        entrada: Number(entrada.toFixed(2)),
+        formaEntrada: paymentMethod,
+        parcelas: installments,
+      },
+    });
+  };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
@@ -1052,6 +1119,40 @@ export function CloseOSModal({
               <span className="text-lg font-mono text-emerald-700 tabular-nums">
                 {formatBRL(totalFinal)}
               </span>
+            </div>
+          </div>
+
+          {/* Real profit of this OS (internal, never shown on the receipt) */}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-lg border border-slate-200 px-2 py-2.5">
+              <div className="text-[11px] text-slate-500">Custo das peças</div>
+              <div className="text-sm font-mono font-semibold text-slate-900 tabular-nums">
+                {formatBRL(margin.custoPecas)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 px-2 py-2.5">
+              <div className="text-[11px] text-slate-500">Lucro da OS</div>
+              <div
+                className={`text-sm font-mono font-semibold tabular-nums ${
+                  margin.lucro >= 0 ? 'text-emerald-700' : 'text-red-700'
+                }`}
+              >
+                {formatBRL(margin.lucro)}
+              </div>
+            </div>
+            <div className="rounded-lg border border-slate-200 px-2 py-2.5">
+              <div className="text-[11px] text-slate-500">Margem</div>
+              <div
+                className={`text-sm font-mono font-semibold tabular-nums ${
+                  margin.margem >= 30
+                    ? 'text-emerald-700'
+                    : margin.margem >= 15
+                      ? 'text-amber-700'
+                      : 'text-red-700'
+                }`}
+              >
+                {formatPercentBR(margin.margem)}
+              </div>
             </div>
           </div>
 
@@ -1119,10 +1220,55 @@ export function CloseOSModal({
             </div>
           </div>
 
-          {/* Payment method selector */}
+          {/* Payment mode */}
+          <div className="grid grid-cols-2 gap-2 p-1 bg-slate-100 rounded-lg">
+            {(
+              [
+                { id: 'avista', label: 'À vista' },
+                { id: 'parcelado', label: 'Entrada + parcelas' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setPayMode(opt.id)}
+                className={`py-2 text-xs font-semibold rounded-md transition-colors ${
+                  payMode === opt.id
+                    ? 'bg-surface text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {payMode === 'parcelado' && (
+            <div>
+              <label
+                htmlFor="close-os-entrada"
+                className="block text-xs font-medium text-slate-700 mb-1.5"
+              >
+                Entrada recebida hoje (R$)
+              </label>
+              <input
+                id="close-os-entrada"
+                type="number"
+                step="0.01"
+                min="0"
+                max={totalFinal}
+                value={entradaInput}
+                onChange={(e) => setEntradaInput(e.target.value)}
+                placeholder="0,00 (sem entrada)"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              />
+            </div>
+          )}
+
+          {/* Payment method selector (whole amount, or the down payment) */}
           <div>
             <label className="block text-xs font-medium text-slate-700 mb-2">
-              Forma de Pagamento
+              {payMode === 'avista' ? 'Forma de Pagamento' : 'Forma de pagamento da entrada'}
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               {PAYMENT_METHODS.map((method) => {
@@ -1146,16 +1292,135 @@ export function CloseOSModal({
             </div>
           </div>
 
+          {/* Installments */}
+          {payMode === 'parcelado' && (
+            <div className="rounded-xl border border-slate-200 p-4 space-y-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-xs font-semibold text-slate-900">
+                  Restante a receber
+                </span>
+                <span className="font-mono font-semibold text-sm text-slate-900 tabular-nums">
+                  {formatBRL(Math.max(0, restante))}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label
+                    htmlFor="close-os-parcelas"
+                    className="block text-[11px] font-medium text-slate-600 mb-1"
+                  >
+                    Parcelas
+                  </label>
+                  <select
+                    id="close-os-parcelas"
+                    value={installmentCount}
+                    onChange={(e) => setInstallmentCount(Number(e.target.value))}
+                    className="w-full px-2.5 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  >
+                    {Array.from({ length: MAX_INSTALLMENTS }, (_, i) => i + 1).map(
+                      (n) => (
+                        <option key={n} value={n}>
+                          {n}x
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div>
+                  <label
+                    htmlFor="close-os-vencimento"
+                    className="block text-[11px] font-medium text-slate-600 mb-1"
+                  >
+                    1º vencimento
+                  </label>
+                  <input
+                    id="close-os-vencimento"
+                    type="date"
+                    value={firstDue}
+                    min={getTodayISO()}
+                    onChange={(e) => setFirstDue(e.target.value)}
+                    className="w-full px-2.5 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="close-os-forma-parcela"
+                    className="block text-[11px] font-medium text-slate-600 mb-1"
+                  >
+                    Pagas via
+                  </label>
+                  <select
+                    id="close-os-forma-parcela"
+                    value={installmentMethod}
+                    onChange={(e) =>
+                      setInstallmentMethod(e.target.value as FinanceMethod)
+                    }
+                    className="w-full px-2.5 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                  >
+                    {INSTALLMENT_METHODS.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {planError ? (
+                <p className="flex items-center gap-1.5 text-xs text-red-700">
+                  <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  {planError}
+                </p>
+              ) : (
+                <ul className="divide-y divide-slate-100 text-xs">
+                  {installments.map((p) => (
+                    <li
+                      key={p.numero}
+                      className="flex justify-between py-1.5 text-slate-600"
+                    >
+                      <span>
+                        Parcela {p.numero}/{installments.length} · vence{' '}
+                        <span className="font-mono tabular-nums">
+                          {formatDateBR(p.vencimento)}
+                        </span>
+                      </span>
+                      <span className="font-mono font-semibold text-slate-900 tabular-nums">
+                        {formatBRL(p.valor)}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+
           {/* Integration preview note */}
           <div className="rounded-lg bg-blue-50/70 border border-blue-200/80 p-3.5 text-xs text-blue-900 space-y-1">
             <p className="font-semibold">Ações automáticas ao confirmar:</p>
-            <p>
-              • Lançar entrada de{' '}
-              <strong className="font-mono tabular-nums">
-                {formatBRL(totalFinal)}
-              </strong>{' '}
-              no Controle Financeiro ({paymentMethod}).
-            </p>
+            {entrada > 0 && (
+              <p>
+                • Lançar{' '}
+                {payMode === 'parcelado' ? 'a entrada de ' : 'entrada de '}
+                <strong className="font-mono tabular-nums">
+                  {formatBRL(entrada)}
+                </strong>{' '}
+                como recebida no Financeiro ({paymentMethod}).
+              </p>
+            )}
+            {installments.length > 0 && (
+              <p>
+                • Agendar{' '}
+                <strong>
+                  {installments.length} parcela(s)
+                </strong>{' '}
+                somando{' '}
+                <strong className="font-mono tabular-nums">
+                  {formatBRL(restante)}
+                </strong>{' '}
+                em Contas a Receber.
+              </p>
+            )}
             {os.pecas.length > 0 && (
               <p>
                 • Baixar{' '}
@@ -1183,15 +1448,9 @@ export function CloseOSModal({
             </button>
             <button
               type="button"
-              onClick={() =>
-                onConfirm(
-                  os.id,
-                  paymentMethod,
-                  Number(computedDiscount.toFixed(2)),
-                  garantiaDias
-                )
-              }
-              className="px-5 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 transition-colors"
+              onClick={handleConfirm}
+              disabled={Boolean(planError)}
+              className="px-5 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
             >
               Confirmar Fechamento
             </button>
@@ -1393,11 +1652,23 @@ export function ReceiptModal({
                 <span>
                   Pagamento:{' '}
                   <strong className="text-slate-900">
-                    {os.formaPagamento}
+                    {describePayment(os)}
                   </strong>
                 </span>
               )}
             </div>
+            {os.pagamento && os.pagamento.parcelas.length > 0 && (
+              <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
+                <span className="font-semibold text-slate-900">Parcelas: </span>
+                {os.pagamento.parcelas.map((p, i) => (
+                  <span key={p.numero} className="font-mono tabular-nums">
+                    {i > 0 && ' · '}
+                    {p.numero}/{os.pagamento!.parcelas.length} {formatBRL(p.valor)} em{' '}
+                    {formatDateBR(p.vencimento)}
+                  </span>
+                ))}
+              </div>
+            )}
             <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
               <span className="font-semibold text-slate-900">
                 Relato / Diagnóstico:{' '}

@@ -20,15 +20,17 @@ import {
   User,
   Wrench,
 } from 'lucide-react';
-import { Client, OSStatus, ServiceOrder } from '../types';
+import { Client, OSStatus, Part, ServiceOrder } from '../types';
 import { MECHANICS } from '../data/mockData';
 import {
   buildWhatsAppOSMessage,
   calculateOSBreakdown,
+  calculateOSMargin,
   copyTextToClipboard,
   formatBRL,
   formatDateBR,
   formatNumberBR,
+  formatPercentBR,
   getTodayISO,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
@@ -37,6 +39,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 interface ServiceOrdersViewProps {
   serviceOrders: ServiceOrder[];
   clients: Client[];
+  /** Used to compute each OS's profit (cost of parts). */
+  parts: Part[];
   onOpenNewOS: () => void;
   onEditOS: (os: ServiceOrder) => void;
   onDeleteOS: (osId: string) => void;
@@ -88,6 +92,7 @@ const KANBAN_COLUMNS: Array<{
 export function ServiceOrdersView({
   serviceOrders,
   clients,
+  parts,
   onOpenNewOS,
   onEditOS,
   onDeleteOS,
@@ -475,6 +480,7 @@ export function ServiceOrdersView({
                       calculateOSBreakdown(os);
                     const isClosed = os.status === 'Fechada';
                     const isBudget = os.status === 'Orçamento';
+                    const margin = calculateOSMargin(os, parts);
                     const isExpanded = Boolean(expandedOSIds[os.id]);
                     const deliveryState = getDeliveryState(os);
 
@@ -559,7 +565,10 @@ export function ServiceOrdersView({
                               <div>
                                 <OSStatusBadge status="Fechada" />
                                 <div className="text-[11px] text-slate-500 mt-1">
-                                  {os.formaPagamento} ·{' '}
+                                  {os.formaPagamento}
+                                  {os.pagamento && os.pagamento.parcelas.length > 0 &&
+                                    ` + ${os.pagamento.parcelas.length}x`}{' '}
+                                  ·{' '}
                                   <span className="font-mono tabular-nums">
                                     {formatDateBR(os.dataFechamento ?? '')}
                                   </span>
@@ -605,6 +614,24 @@ export function ServiceOrdersView({
                                 Desc.: -{formatBRL(desconto)}
                               </div>
                             )}
+                            <div
+                              className={`text-[11px] font-mono font-semibold tabular-nums mt-0.5 ${
+                                margin.lucro < 0
+                                  ? 'text-red-600'
+                                  : margin.margem < 15
+                                    ? 'text-amber-700'
+                                    : 'text-emerald-700'
+                              }`}
+                              title={
+                                isClosed && !margin.custoEstimado
+                                  ? `Custo das peças no fechamento: ${formatBRL(margin.custoPecas)}`
+                                  : `Estimado com o custo atual das peças: ${formatBRL(margin.custoPecas)}`
+                              }
+                            >
+                              {isClosed ? 'Lucro' : 'Lucro prev.'}{' '}
+                              {formatBRL(margin.lucro)} ·{' '}
+                              {formatPercentBR(margin.margem, 0)}
+                            </div>
                           </td>
 
                           <td className="py-3.5 px-5 text-right whitespace-nowrap">

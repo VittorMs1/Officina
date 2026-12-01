@@ -1,4 +1,12 @@
-import { Client, FinancialEntry, ServiceOrder, Vehicle } from '../types';
+import {
+  Client,
+  FinanceMethod,
+  FinancialEntry,
+  OSInstallment,
+  Part,
+  ServiceOrder,
+  Vehicle,
+} from '../types';
 
 const brlFormatter = new Intl.NumberFormat('pt-BR', {
   style: 'currency',
@@ -222,7 +230,7 @@ export function buildWhatsAppOSMessage(
   lines.push(`*TOTAL: ${formatBRL(totalGeral)}*`);
 
   if (os.formaPagamento) {
-    lines.push(`Forma de pagamento: ${os.formaPagamento}`);
+    lines.push(`Forma de pagamento: ${describePayment(os)}`);
   }
   if (os.garantiaDias && os.garantiaDias > 0) {
     lines.push(
@@ -296,4 +304,88 @@ export function exportFinanceToCSV(entries: FinancialEntry[]): void {
   link.click();
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         OS margin & payment plans                          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Real profit of an OS: total charged minus what the parts cost the shop.
+ * Closed OS use the cost frozen at closing; open ones (or older OS closed
+ * before costs were frozen) use the part's current cost price.
+ */
+export function calculateOSMargin(
+  os: Pick<ServiceOrder, 'servicos' | 'pecas' | 'desconto'>,
+  parts: Part[]
+) {
+  const { totalGeral } = calculateOSBreakdown(os);
+  let custoEstimado = false;
+  const custoPecas = os.pecas.reduce((sum, p) => {
+    if (p.custoUnitario !== undefined) return sum + p.quantidade * p.custoUnitario;
+    custoEstimado = true;
+    const current = parts.find((part) => part.id === p.pecaId)?.precoCusto ?? 0;
+    return sum + p.quantidade * current;
+  }, 0);
+  const lucro = totalGeral - custoPecas;
+  return {
+    totalGeral,
+    custoPecas,
+    lucro,
+    margem: totalGeral > 0 ? (lucro / totalGeral) * 100 : 0,
+    custoEstimado,
+  };
+}
+
+export function formatPercentBR(value: number, digits = 1): string {
+  return `${value.toFixed(digits).replace('.', ',')}%`;
+}
+
+/** Same day N months later; clamps to the month's last day (31/01 → 28/02). */
+export function addMonthsISO(iso: string, months: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const target = new Date(y, m - 1 + months, 1);
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(d, lastDay));
+  return toISODate(target);
+}
+
+/** Splits `total` into `count` monthly installments; the last absorbs rounding cents. */
+export function buildInstallments(
+  total: number,
+  count: number,
+  firstDueISO: string,
+  forma: FinanceMethod
+): OSInstallment[] {
+  if (count <= 0 || total <= 0) return [];
+  const base = Math.floor((total / count) * 100) / 100;
+  return Array.from({ length: count }, (_, i) => ({
+    numero: i + 1,
+    valor:
+      i === count - 1 ? Math.round((total - base * (count - 1)) * 100) / 100 : base,
+    vencimento: addMonthsISO(firstDueISO, i),
+    forma,
+  }));
+}
+
+/** Human-readable payment, e.g. "Entrada R$ 500,00 (PIX) + 3x de R$ 300,00 (Boleto)". */
+export function describePayment(
+  os: Pick<ServiceOrder, 'formaPagamento' | 'pagamento'>
+): string {
+  const plan = os.pagamento;
+  if (!plan || plan.parcelas.length === 0) return os.formaPagamento ?? '—';
+
+  const parts: string[] = [];
+  if (plan.entrada > 0) {
+    parts.push(`Entrada ${formatBRL(plan.entrada)} (${plan.formaEntrada})`);
+  }
+  const first = plan.parcelas[0];
+  const allEqual = plan.parcelas.every((p) => Math.abs(p.valor - first.valor) < 0.02);
+  const n = plan.parcelas.length;
+  const amount = allEqual
+    ? `${n}x de ${formatBRL(first.valor)}`
+    : `${n}x somando ${formatBRL(plan.parcelas.reduce((s, p) => s + p.valor, 0))}`;
+  const label = plan.entrada > 0 ? amount : n === 1 ? `${formatBRL(first.valor)} a prazo` : amount;
+  parts.push(`${label} (${first.forma})`);
+  return parts.join(' + ');
 }

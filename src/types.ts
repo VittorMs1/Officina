@@ -18,6 +18,9 @@ export type PaymentMethod =
   | 'Cartão de Débito'
   | 'Dinheiro';
 
+/** Every way money comes in or out of the till (OS payments + bank methods). */
+export type FinanceMethod = PaymentMethod | 'Transferência' | 'Boleto';
+
 export interface AuthUser {
   id: string;
   nome: string;
@@ -68,6 +71,8 @@ export interface OSPartItem {
   nome: string;
   quantidade: number;
   valorUnitario: number;
+  /** Cost price frozen when the OS is closed, so margins don't drift with later restocks. */
+  custoUnitario?: number;
 }
 
 export type FuelLevel = 'Reserva' | '1/4' | '1/2' | '3/4' | 'Cheio';
@@ -83,7 +88,9 @@ export interface ServiceOrder {
   dataAbertura: string; // YYYY-MM-DD
   dataPrevisaoEntrega?: string; // YYYY-MM-DD
   dataFechamento?: string; // YYYY-MM-DD
-  formaPagamento?: PaymentMethod;
+  formaPagamento?: FinanceMethod;
+  /** How the closed OS was paid (down payment + installments). */
+  pagamento?: OSPaymentPlan;
   desconto?: number; // valor em R$
   garantiaDias?: number;
   kmEntrada?: number;
@@ -113,9 +120,40 @@ export interface FinancialEntry {
   descricao: string;
   tipo: FinancialType;
   categoria: string;
-  formaPagamento: PaymentMethod | 'Transferência' | 'Boleto';
+  formaPagamento: FinanceMethod;
   valor: number;
   osNumero?: string;
+}
+
+export interface OSInstallment {
+  numero: number;
+  valor: number;
+  vencimento: string; // YYYY-MM-DD
+  forma: FinanceMethod;
+}
+
+/** Paid at closing (`entrada`) plus what goes to contas a receber (`parcelas`). */
+export interface OSPaymentPlan {
+  entrada: number;
+  formaEntrada: FinanceMethod;
+  parcelas: OSInstallment[];
+}
+
+export interface CashClosingItem {
+  forma: FinanceMethod;
+  esperado: number;
+  contado: number;
+}
+
+/** End-of-day till check: what the system expected vs. what was counted. */
+export interface CashClosing {
+  id: string;
+  data: string; // YYYY-MM-DD (day being closed)
+  fechadoEm: string; // ISO datetime
+  responsavel: string;
+  fundoTroco: number;
+  itens: CashClosingItem[];
+  observacao?: string;
 }
 
 export interface MonthlyCashflow {

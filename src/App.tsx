@@ -15,12 +15,12 @@ import {
 } from 'lucide-react';
 import {
   AuthUser,
+  CashClosing,
   Client,
   FinancialEntry,
   ModuleId,
   OSStatus,
   Part,
-  PaymentMethod,
   RestockPayload,
   ServiceOrder,
   ToastMessage,
@@ -36,6 +36,7 @@ import {
 import {
   calculateOSBreakdown,
   formatBRL,
+  formatDateBR,
   getTodayISO,
 } from './utils/format';
 import { LoginView } from './components/LoginView';
@@ -46,6 +47,7 @@ import { InventoryView } from './components/InventoryView';
 import { FinanceView } from './components/FinanceView';
 import {
   CloseOSModal,
+  CloseOSPayload,
   NewOSModal,
   ReceiptModal,
 } from './components/OSModals';
@@ -105,6 +107,7 @@ const STORAGE_KEYS = {
   orders: 'mvs_data_orders_v2',
   finance: 'mvs_data_finance_v2',
   commission: 'mvs_pref_commission_v2',
+  cashClosings: 'mvs_data_cash_closings_v1',
 };
 
 function readStorage<T>(key: string, fallback: T): T {
@@ -154,6 +157,9 @@ export default function App() {
   const [commissionRate, setCommissionRate] = useState<number>(() =>
     readStorage<number>(STORAGE_KEYS.commission, 15)
   );
+  const [cashClosings, setCashClosings] = useState<CashClosing[]>(() =>
+    readStorage<CashClosing[]>(STORAGE_KEYS.cashClosings, [])
+  );
 
   // Persist changes automatically
   useEffect(() => {
@@ -183,6 +189,10 @@ export default function App() {
   useEffect(() => {
     writeStorage(STORAGE_KEYS.commission, commissionRate);
   }, [commissionRate]);
+
+  useEffect(() => {
+    writeStorage(STORAGE_KEYS.cashClosings, cashClosings);
+  }, [cashClosings]);
 
   // Global OS & module creation modals
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
@@ -337,12 +347,16 @@ export default function App() {
 
   const handleConfirmCloseOS = (
     osId: string,
-    paymentMethod: PaymentMethod,
-    desconto: number,
-    garantiaDias: number
+    { desconto, garantiaDias, pagamento }: CloseOSPayload
   ) => {
     const targetOS = serviceOrders.find((os) => os.id === osId);
     if (!targetOS || targetOS.status === 'Fechada') return;
+    const hasInstallments = pagamento.parcelas.length > 0;
+    // Method shown on lists: the down payment's, or the installments' when there is none
+    const paymentMethod =
+      pagamento.entrada > 0 || !hasInstallments
+        ? pagamento.formaEntrada
+        : pagamento.parcelas[0].forma;
 
     const client = clients.find((c) => c.id === targetOS.clienteId);
     const vehicle = client?.veiculos.find((v) => v.id === targetOS.veiculoId);
@@ -362,8 +376,17 @@ export default function App() {
               status: 'Fechada',
               dataFechamento: today,
               formaPagamento: paymentMethod,
+              pagamento: hasInstallments ? pagamento : undefined,
               desconto: desconto > 0 ? desconto : undefined,
               garantiaDias,
+              // Freeze today's cost so this OS's margin doesn't change with later restocks
+              pecas: os.pecas.map((p) => ({
+                ...p,
+                custoUnitario:
+                  p.custoUnitario ??
+                  parts.find((part) => part.id === p.pecaId)?.precoCusto ??
+                  0,
+              })),
             }
           : os
       )
@@ -383,21 +406,40 @@ export default function App() {
       );
     }
 
-    // 3. Automatically record settled Net Income entry in Finance
-    const newFinancialEntry: FinancialEntry = {
-      id: `fin-${Date.now()}`,
-      data: today,
-      status: 'Pago',
-      descricao: `Fechamento ${targetOS.numero} — ${
-        client?.nome ?? 'Cliente'
-      }${vehicle ? ` (${vehicle.modelo})` : ''}`,
-      tipo: 'Entrada',
-      categoria: 'Ordem de Serviço',
-      formaPagamento: paymentMethod,
-      valor: totalGeral,
-      osNumero: targetOS.numero,
-    };
-    setFinancialEntries((prev) => [newFinancialEntry, ...prev]);
+    // 3. Record what was received now + schedule installments as receivables
+    const who = `${client?.nome ?? 'Cliente'}${vehicle ? ` (${vehicle.modelo})` : ''}`;
+    const stamp = Date.now();
+    const newEntries: FinancialEntry[] = [];
+    if (pagamento.entrada > 0) {
+      newEntries.push({
+        id: `fin-${stamp}`,
+        data: today,
+        status: 'Pago',
+        descricao: hasInstallments
+          ? `Entrada ${targetOS.numero} — ${who}`
+          : `Fechamento ${targetOS.numero} — ${who}`,
+        tipo: 'Entrada',
+        categoria: 'Ordem de Serviço',
+        formaPagamento: pagamento.formaEntrada,
+        valor: pagamento.entrada,
+        osNumero: targetOS.numero,
+      });
+    }
+    pagamento.parcelas.forEach((p) => {
+      newEntries.push({
+        id: `fin-${stamp}-p${p.numero}`,
+        data: today,
+        dataVencimento: p.vencimento,
+        status: 'Pendente',
+        descricao: `Parcela ${p.numero}/${pagamento.parcelas.length} ${targetOS.numero} — ${who}`,
+        tipo: 'Entrada',
+        categoria: 'Ordem de Serviço',
+        formaPagamento: p.forma,
+        valor: p.valor,
+        osNumero: targetOS.numero,
+      });
+    });
+    setFinancialEntries((prev) => [...newEntries, ...prev]);
 
     setClosingOS(null);
 
@@ -405,9 +447,14 @@ export default function App() {
       (sum, p) => sum + p.quantidade,
       0
     );
+    const financeNote = hasInstallments
+      ? `${
+          pagamento.entrada > 0 ? `Entrada de ${formatBRL(pagamento.entrada)} recebida e ` : ''
+        }${pagamento.parcelas.length} parcela(s) em Contas a Receber`
+      : `${formatBRL(totalGeral)} lançado no Financeiro`;
     pushToast(
       `${targetOS.numero} fechada (${paymentMethod})`,
-      `${formatBRL(totalGeral)} lançado no Financeiro${
+      `${financeNote}${
         totalPartsQty > 0
           ? ` e ${totalPartsQty} item(ns) baixado(s) do Estoque.`
           : '.'
@@ -642,12 +689,33 @@ export default function App() {
     );
   };
 
+  const handleSaveCashClosing = (closingData: Omit<CashClosing, 'id'>) => {
+    const closing: CashClosing = { ...closingData, id: `cx-${Date.now()}` };
+    // One closing per day: a new one replaces the previous record for that date
+    setCashClosings((prev) =>
+      [closing, ...prev.filter((c) => c.data !== closing.data)].sort((a, b) =>
+        b.data.localeCompare(a.data)
+      )
+    );
+    const diff = closing.itens.reduce((s, i) => s + i.contado - i.esperado, 0);
+    pushToast(
+      `Caixa de ${formatDateBR(closing.data)} fechado`,
+      Math.abs(diff) < 0.01
+        ? 'Tudo confere com o sistema.'
+        : diff > 0
+          ? `Sobra de ${formatBRL(diff)} registrada.`
+          : `Falta de ${formatBRL(-diff)} registrada.`,
+      Math.abs(diff) < 0.01 ? 'success' : 'info'
+    );
+  };
+
   const handleResetDemoData = () => {
     setClients(INITIAL_CLIENTS);
     setParts(INITIAL_PARTS);
     setServiceOrders(INITIAL_SERVICE_ORDERS);
     setFinancialEntries(INITIAL_FINANCIAL_ENTRIES);
     setCommissionRate(15);
+    setCashClosings([]);
     setConfirmResetOpen(false);
     pushToast(
       'Dados iniciais restaurados',
@@ -873,6 +941,7 @@ export default function App() {
             <ServiceOrdersView
               serviceOrders={serviceOrders}
               clients={clients}
+              parts={parts}
               onOpenNewOS={() => setIsNewOSOpen(true)}
               onEditOS={(os) => setEditingOS(os)}
               onDeleteOS={handleDeleteOS}
@@ -927,6 +996,9 @@ export default function App() {
               onDeleteEntry={handleDeleteFinanceEntry}
               externalNewModalOpen={isNewFinanceOpen}
               onCloseExternalNewModal={() => setIsNewFinanceOpen(false)}
+              cashClosings={cashClosings}
+              onSaveCashClosing={handleSaveCashClosing}
+              currentUserName={authUser?.nome ?? 'Usuário'}
             />
           )}
         </main>
@@ -954,6 +1026,7 @@ export default function App() {
         <CloseOSModal
           os={closingOS}
           client={clients.find((c) => c.id === closingOS.clienteId)}
+          parts={parts}
           onClose={() => setClosingOS(null)}
           onConfirm={handleConfirmCloseOS}
         />
