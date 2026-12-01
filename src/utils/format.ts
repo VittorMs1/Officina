@@ -39,6 +39,43 @@ export function addDaysISO(offsetDays: number): string {
   return `${y}-${m}-${day}`;
 }
 
+/** Converts a "YYYY-MM-DD" string into a local Date (no timezone shift). */
+export function parseISODate(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1);
+}
+
+export function toISODate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function shiftISODate(iso: string, days: number): string {
+  const d = parseISODate(iso);
+  d.setDate(d.getDate() + days);
+  return toISODate(d);
+}
+
+/** Inclusive number of days between two ISO dates (start..end). */
+export function countDaysInclusive(startISO: string, endISO: string): number {
+  const ms = parseISODate(endISO).getTime() - parseISODate(startISO).getTime();
+  return Math.round(ms / 86_400_000) + 1;
+}
+
+/** Empty start/end means "no limit" on that side. */
+export function isWithinRange(
+  iso: string | undefined,
+  startISO: string,
+  endISO: string
+): boolean {
+  if (!iso) return false;
+  if (startISO && iso < startISO) return false;
+  if (endISO && iso > endISO) return false;
+  return true;
+}
+
 export function calculateOSBreakdown(
   os: Pick<ServiceOrder, 'servicos' | 'pecas' | 'desconto'>
 ) {

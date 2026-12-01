@@ -21,14 +21,19 @@ import {
 } from '../types';
 import { MECHANICS } from '../data/mockData';
 import {
+  addDaysISO,
   calculateOSBreakdown,
+  countDaysInclusive,
   formatBRL,
   formatDateBR,
   getTodayISO,
+  isWithinRange,
+  parseISODate,
+  shiftISODate,
+  toISODate,
 } from '../utils/format';
 import { OSStatusBadge, StockLevelBadge } from './StatusBadge';
-
-type DashboardPeriod = 'dia' | 'semana' | 'mes';
+import { DateRange, DateRangeFilter, describeRange } from './DateRangeFilter';
 
 interface DashboardViewProps {
   serviceOrders: ServiceOrder[];
@@ -67,22 +72,73 @@ const MONTH_SHORT_PT = [
   'Dez',
 ];
 
-function getDateDaysAgoISO(daysAgo: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+interface ChartBucket {
+  key: string;
+  label: string;
+  tooltipTitle: string;
+  start: string;
+  end: string;
 }
 
-function getShortDayLabel(daysAgo: number): string {
-  if (daysAgo === 0) return 'Hoje';
-  const d = new Date();
-  d.setDate(d.getDate() - daysAgo);
-  const day = String(d.getDate()).padStart(2, '0');
-  const mon = String(d.getMonth() + 1).padStart(2, '0');
-  return `${day}/${mon}`;
+const shortDate = (iso: string) => formatDateBR(iso).slice(0, 5);
+
+/**
+ * Splits [start, end] into chart buckets. Granularity follows the range
+ * length: daily up to 31 days, weekly up to 140 days, monthly beyond.
+ */
+function buildChartBuckets(
+  start: string,
+  end: string
+): { buckets: ChartBucket[]; granularity: 'Diária' | 'Semanal' | 'Mensal' } {
+  const days = countDaysInclusive(start, end);
+  const buckets: ChartBucket[] = [];
+
+  if (days <= 31) {
+    for (let d = start; d <= end; d = shiftISODate(d, 1)) {
+      buckets.push({
+        key: d,
+        label: shortDate(d),
+        tooltipTitle: formatDateBR(d),
+        start: d,
+        end: d,
+      });
+    }
+    return { buckets, granularity: 'Diária' };
+  }
+
+  if (days <= 140) {
+    for (let s = start; s <= end; s = shiftISODate(s, 7)) {
+      const weekEnd = shiftISODate(s, 6);
+      const e = weekEnd > end ? end : weekEnd;
+      buckets.push({
+        key: s,
+        label: shortDate(s),
+        tooltipTitle: `${shortDate(s)} a ${shortDate(e)}`,
+        start: s,
+        end: e,
+      });
+    }
+    return { buckets, granularity: 'Semanal' };
+  }
+
+  const cursor = parseISODate(start);
+  cursor.setDate(1);
+  while (toISODate(cursor) <= end) {
+    const monthFirst = toISODate(cursor);
+    const lastDay = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0);
+    const s = monthFirst < start ? start : monthFirst;
+    const e = toISODate(lastDay) > end ? end : toISODate(lastDay);
+    const label = `${MONTH_SHORT_PT[cursor.getMonth()]}/${String(cursor.getFullYear()).slice(2)}`;
+    buckets.push({
+      key: monthFirst,
+      label,
+      tooltipTitle: `${label} (${shortDate(s)} a ${shortDate(e)})`,
+      start: s,
+      end: e,
+    });
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return { buckets, granularity: 'Mensal' };
 }
 
 export function DashboardView({
@@ -90,19 +146,19 @@ export function DashboardView({
   clients,
   parts,
   financialEntries,
-  historicalCashflow,
   commissionRate,
   onChangeCommissionRate,
   onNavigate,
   onOpenReceipt,
   onRequestCloseOS,
 }: DashboardViewProps) {
-  const [period, setPeriod] = useState<DashboardPeriod>('mes');
+  const [range, setRange] = useState<DateRange>(() => ({
+    start: addDaysISO(-29),
+    end: getTodayISO(),
+  }));
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
   const todayISO = getTodayISO();
-  const weekStartISO = getDateDaysAgoISO(6);
-  const monthStartISO = getDateDaysAgoISO(29);
 
   // Only realized (settled) entries count in Dashboard cashflow
   const settledEntries = useMemo(
@@ -120,12 +176,8 @@ export function DashboardView({
     [parts]
   );
 
-  const isInSelectedPeriod = (isoDate?: string) => {
-    if (!isoDate) return false;
-    if (period === 'dia') return isoDate === todayISO;
-    if (period === 'semana') return isoDate >= weekStartISO && isoDate <= todayISO;
-    return isoDate >= monthStartISO && isoDate <= todayISO;
-  };
+  const isInSelectedPeriod = (isoDate?: string) =>
+    isWithinRange(isoDate, range.start, range.end);
 
   const closedOrdersInPeriod = useMemo(
     () =>
@@ -134,7 +186,7 @@ export function DashboardView({
           os.status === 'Fechada' &&
           isInSelectedPeriod(os.dataFechamento ?? os.dataAbertura)
       ),
-    [serviceOrders, period, todayISO, weekStartISO, monthStartISO]
+    [serviceOrders, range]
   );
 
   const periodFinancials = useMemo(() => {
@@ -146,7 +198,7 @@ export function DashboardView({
       .filter((e) => e.tipo === 'Saida')
       .reduce((sum, e) => sum + e.valor, 0);
     return { entradas, saidas, saldo: entradas - saidas, count: filtered.length };
-  }, [settledEntries, period, todayISO, weekStartISO, monthStartISO]);
+  }, [settledEntries, range]);
 
   // Mechanic performance & commission report for selected period
   const mechanicPerformance = useMemo(() => {
@@ -184,144 +236,50 @@ export function DashboardView({
     return { rows, maxRevenue, totalComissoes };
   }, [closedOrdersInPeriod, openOrders, serviceOrders, commissionRate]);
 
-  // Build chart series dynamically according to Dia | Semana | Mês
+  // Chart range: empty limits fall back to the earliest entry / today
+  const chartRange = useMemo(() => {
+    const earliest = settledEntries.reduce<string>(
+      (min, e) => (e.data < min ? e.data : min),
+      addDaysISO(-29)
+    );
+    const end = range.end || todayISO;
+    const start = range.start || earliest;
+    return { start: start > end ? end : start, end };
+  }, [range, settledEntries, todayISO]);
+
   const { chartPoints, chartTitle, chartSubtitle } = useMemo(() => {
-    if (period === 'dia') {
-      const points: ChartPoint[] = [];
-      for (let offset = 6; offset >= 0; offset--) {
-        const iso = getDateDaysAgoISO(offset);
-        const dayEntries = settledEntries.filter((e) => e.data === iso);
-        const entradas = dayEntries
-          .filter((e) => e.tipo === 'Entrada')
-          .reduce((sum, e) => sum + e.valor, 0);
-        const saidas = dayEntries
-          .filter((e) => e.tipo === 'Saida')
-          .reduce((sum, e) => sum + e.valor, 0);
-        points.push({
-          key: iso,
-          label: getShortDayLabel(offset),
-          tooltipTitle:
-            offset === 0 ? `Hoje (${formatDateBR(iso)})` : formatDateBR(iso),
-          entradas,
-          saidas,
-          isCurrent: offset === 0,
-        });
-      }
+    const { buckets, granularity } = buildChartBuckets(
+      chartRange.start,
+      chartRange.end
+    );
+
+    const points: ChartPoint[] = buckets.map((b) => {
+      const bucketEntries = settledEntries.filter(
+        (e) => e.data >= b.start && e.data <= b.end
+      );
       return {
-        chartPoints: points,
-        chartTitle: 'Entradas x Saídas — Visão Diária (Últimos 7 dias)',
-        chartSubtitle:
-          'Movimentação realizada dia a dia com destaque para o faturamento de Hoje',
-      };
-    }
-
-    if (period === 'semana') {
-      const weekRanges = [
-        {
-          key: 'sem-3',
-          label: 'Sem -3',
-          startOffset: 27,
-          endOffset: 21,
-          baseEnt: 3850,
-          baseSai: 2100,
-        },
-        {
-          key: 'sem-2',
-          label: 'Sem -2',
-          startOffset: 20,
-          endOffset: 14,
-          baseEnt: 0,
-          baseSai: 0,
-        },
-        {
-          key: 'sem-1',
-          label: 'Sem -1',
-          startOffset: 13,
-          endOffset: 7,
-          baseEnt: 2940,
-          baseSai: 1250,
-        },
-        {
-          key: 'sem-0',
-          label: 'Esta Sem.',
-          startOffset: 6,
-          endOffset: 0,
-          baseEnt: 0,
-          baseSai: 0,
-          isCurrent: true,
-        },
-      ];
-
-      const points: ChartPoint[] = weekRanges.map((w) => {
-        const startISO = getDateDaysAgoISO(w.startOffset);
-        const endISO = getDateDaysAgoISO(w.endOffset);
-        const bucket = settledEntries.filter(
-          (e) => e.data >= startISO && e.data <= endISO
-        );
-        const liveEnt = bucket
+        key: b.key,
+        label: b.label,
+        tooltipTitle: b.tooltipTitle,
+        entradas: bucketEntries
           .filter((e) => e.tipo === 'Entrada')
-          .reduce((sum, e) => sum + e.valor, 0);
-        const liveSai = bucket
+          .reduce((sum, e) => sum + e.valor, 0),
+        saidas: bucketEntries
           .filter((e) => e.tipo === 'Saida')
-          .reduce((sum, e) => sum + e.valor, 0);
-
-        return {
-          key: w.key,
-          label: w.label,
-          tooltipTitle: `${formatDateBR(startISO).slice(0, 5)} a ${formatDateBR(endISO).slice(0, 5)}`,
-          entradas: liveEnt + w.baseEnt,
-          saidas: liveSai + w.baseSai,
-          isCurrent: w.isCurrent,
-        };
-      });
-
-      return {
-        chartPoints: points,
-        chartTitle: 'Entradas x Saídas — Visão Semanal (Últimas 4 semanas)',
-        chartSubtitle:
-          'Comparativo semanal com a semana atual atualizada em tempo real',
+          .reduce((sum, e) => sum + e.valor, 0),
+        isCurrent: todayISO >= b.start && todayISO <= b.end,
       };
-    }
-
-    // Mês (Últimos 6 meses)
-    const currentMonthLabel = MONTH_SHORT_PT[new Date().getMonth()];
-    const monthEntradas = settledEntries
-      .filter(
-        (e) =>
-          e.tipo === 'Entrada' && e.data >= monthStartISO && e.data <= todayISO
-      )
-      .reduce((sum, e) => sum + e.valor, 0);
-    const monthSaidas = settledEntries
-      .filter(
-        (e) =>
-          e.tipo === 'Saida' && e.data >= monthStartISO && e.data <= todayISO
-      )
-      .reduce((sum, e) => sum + e.valor, 0);
-
-    const points: ChartPoint[] = [
-      ...historicalCashflow.map((h) => ({
-        key: h.mes,
-        label: h.mes,
-        tooltipTitle: `${h.mes}/${new Date().getFullYear()}`,
-        entradas: h.entradas,
-        saidas: h.saidas,
-      })),
-      {
-        key: 'atual',
-        label: currentMonthLabel,
-        tooltipTitle: `${currentMonthLabel} (Atual)`,
-        entradas: monthEntradas,
-        saidas: monthSaidas,
-        isCurrent: true,
-      },
-    ];
+    });
 
     return {
       chartPoints: points,
-      chartTitle: 'Entradas x Saídas — Visão Mensal (Últimos 6 meses)',
-      chartSubtitle: `Mês atual (${currentMonthLabel}) atualizado automaticamente com fechamentos de OS e baixas financeiras`,
+      chartTitle: `Entradas x Saídas — Visão ${granularity}`,
+      chartSubtitle: `Movimentação realizada de ${formatDateBR(chartRange.start)} a ${formatDateBR(chartRange.end)}`,
     };
-  }, [period, settledEntries, historicalCashflow, monthStartISO, todayISO]);
+  }, [chartRange, settledEntries, todayISO]);
+
+  // Avoid overlapping axis labels when there are many bars
+  const labelStep = Math.ceil(chartPoints.length / 10);
 
   const maxChartValue = Math.max(
     ...chartPoints.flatMap((d) => [d.entradas, d.saidas]),
@@ -341,29 +299,11 @@ export function DashboardView({
     return `R$ ${Math.round(tick)}`;
   };
 
-  const periodLabels: Record<
-    DashboardPeriod,
-    {
-      closedTitle: string;
-      revenueTitle: string;
-      rangeNote: string;
-    }
-  > = {
-    dia: {
-      closedTitle: 'OS Fechadas Hoje',
-      revenueTitle: 'Faturamento de Hoje',
-      rangeNote: `Hoje · ${formatDateBR(todayISO)}`,
-    },
-    semana: {
-      closedTitle: 'OS Fechadas na Semana',
-      revenueTitle: 'Faturamento da Semana',
-      rangeNote: `${formatDateBR(weekStartISO).slice(0, 5)} a ${formatDateBR(todayISO)}`,
-    },
-    mes: {
-      closedTitle: 'OS Fechadas no Mês',
-      revenueTitle: 'Faturamento do Mês',
-      rangeNote: 'Últimos 30 dias',
-    },
+  const rangeNote = describeRange(range);
+  const isTodayOnly = range.start === todayISO && range.end === todayISO;
+  const periodLabels = {
+    closedTitle: isTodayOnly ? 'OS Fechadas Hoje' : 'OS Fechadas no Período',
+    revenueTitle: isTodayOnly ? 'Faturamento de Hoje' : 'Faturamento do Período',
   };
 
   const activeOrdersPreview = openOrders.slice(0, 5);
@@ -383,36 +323,9 @@ export function DashboardView({
           <span className="font-semibold text-slate-900">
             Período de Análise
           </span>
-          <span aria-hidden="true" className="text-slate-300">
-            ·
-          </span>
-          <span className="text-xs font-mono text-slate-500 tabular-nums">
-            {periodLabels[period].rangeNote}
-          </span>
         </div>
 
-        <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg self-start sm:self-auto">
-          {(
-            [
-              { id: 'dia', label: 'Dia' },
-              { id: 'semana', label: 'Semana' },
-              { id: 'mes', label: 'Mês' },
-            ] as const
-          ).map((opt) => (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => setPeriod(opt.id)}
-              className={`px-4 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                period === opt.id
-                  ? 'bg-blue-600 text-white shadow-sm'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
-        </div>
+        <DateRangeFilter value={range} onChange={setRange} />
       </div>
 
       {/* 4 KPI Cards */}
@@ -448,7 +361,7 @@ export function DashboardView({
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
-              {periodLabels[period].closedTitle}
+              {periodLabels.closedTitle}
             </span>
             <div className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center">
               <CheckCircle2 className="w-4 h-4" />
@@ -469,7 +382,7 @@ export function DashboardView({
         >
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm font-medium text-slate-600">
-              {periodLabels[period].revenueTitle}
+              {periodLabels.revenueTitle}
             </span>
             <div className="w-9 h-9 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center">
               <DollarSign className="w-4 h-4" />
@@ -559,8 +472,12 @@ export function DashboardView({
             </div>
 
             {/* Bars */}
-            <div className="relative h-full pl-20 pr-2 pb-8 flex items-end justify-between gap-2 sm:gap-4">
-              {chartPoints.map((item) => {
+            <div
+              className={`relative h-full pl-20 pr-2 pb-8 flex items-end justify-between ${
+                chartPoints.length > 14 ? 'gap-0.5 sm:gap-1' : 'gap-2 sm:gap-4'
+              }`}
+            >
+              {chartPoints.map((item, index) => {
                 const entHeight =
                   item.entradas === 0
                     ? 2
@@ -595,7 +512,11 @@ export function DashboardView({
                       </div>
                     )}
 
-                    <div className="w-full max-w-[60px] h-full flex items-end justify-center gap-1.5 pt-2">
+                    <div
+                      className={`w-full max-w-[60px] h-full flex items-end justify-center pt-2 ${
+                        chartPoints.length > 14 ? 'gap-px' : 'gap-1.5'
+                      }`}
+                    >
                       <div
                         className={`w-1/2 rounded-t-md transition-all duration-150 ${
                           item.entradas === 0
@@ -621,7 +542,9 @@ export function DashboardView({
                           : 'text-slate-500'
                       }`}
                     >
-                      {item.label}
+                      {index % labelStep === 0 || item.isCurrent
+                        ? item.label
+                        : ''}
                     </span>
                   </div>
                 );
@@ -699,7 +622,7 @@ export function DashboardView({
                 Desempenho e Comissões por Mecânico
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Comissão calculada sobre a mão de obra das OS fechadas no período ({periodLabels[period].rangeNote})
+                Comissão calculada sobre a mão de obra das OS fechadas no período ({rangeNote})
               </p>
             </div>
           </div>

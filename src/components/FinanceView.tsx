@@ -24,10 +24,11 @@ import {
   formatBRL,
   formatDateBR,
   getTodayISO,
+  isWithinRange,
 } from '../utils/format';
 import { ConfirmDialog } from './ConfirmDialog';
+import { DateRange, DateRangeFilter } from './DateRangeFilter';
 
-type FinancePeriod = 'todos' | 'dia' | 'semana' | 'mes';
 type FinanceTab = 'Todas' | 'Entrada' | 'Saida' | 'Pendente';
 
 interface FinanceViewProps {
@@ -60,7 +61,10 @@ export function FinanceView({
   externalNewModalOpen,
   onCloseExternalNewModal,
 }: FinanceViewProps) {
-  const [period, setPeriod] = useState<FinancePeriod>('mes');
+  const [range, setRange] = useState<DateRange>(() => ({
+    start: addDaysISO(-29),
+    end: getTodayISO(),
+  }));
   const [activeTab, setActiveTab] = useState<FinanceTab>('Todas');
   const [paymentFilter, setPaymentFilter] = useState<
     'Todas' | FinancialEntry['formaPagamento']
@@ -71,18 +75,13 @@ export function FinanceView({
   );
 
   const todayISO = getTodayISO();
-  const weekStartISO = addDaysISO(-6);
-  const monthStartISO = addDaysISO(-29);
 
   const isInPeriod = (entry: FinancialEntry) => {
-    if (period === 'todos') return true;
     const refDate =
       entry.status === 'Pendente' && entry.dataVencimento
         ? entry.dataVencimento
         : entry.data;
-    if (period === 'dia') return refDate === todayISO;
-    if (period === 'semana') return refDate >= weekStartISO && refDate <= todayISO;
-    return refDate >= monthStartISO;
+    return isWithinRange(refDate, range.start, range.end);
   };
 
   // Global settled cash balance (all time)
@@ -119,7 +118,7 @@ export function FinanceView({
 
   const periodEntries = useMemo(
     () => entries.filter((e) => (activeTab === 'Pendente' ? true : isInPeriod(e))),
-    [entries, period, activeTab, todayISO, weekStartISO, monthStartISO]
+    [entries, range, activeTab]
   );
 
   // Period realized totals
@@ -176,13 +175,10 @@ export function FinanceView({
     });
   }, [
     entries,
-    period,
+    range,
     activeTab,
     paymentFilter,
     searchTerm,
-    todayISO,
-    weekStartISO,
-    monthStartISO,
   ]);
 
   return (
@@ -197,29 +193,7 @@ export function FinanceView({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-lg">
-            {(
-              [
-                { id: 'dia', label: 'Hoje' },
-                { id: 'semana', label: 'Semana' },
-                { id: 'mes', label: 'Mês' },
-                { id: 'todos', label: 'Todos' },
-              ] as const
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setPeriod(opt.id)}
-                className={`px-3.5 py-1.5 text-xs font-semibold rounded-md transition-colors whitespace-nowrap shrink-0 ${
-                  period === opt.id
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+          <DateRangeFilter value={range} onChange={setRange} allowClear />
 
           <button
             type="button"
