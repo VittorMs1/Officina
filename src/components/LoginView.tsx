@@ -7,7 +7,6 @@ import {
   Lock,
   Mail,
   ShieldCheck,
-  Wrench,
 } from 'lucide-react';
 import { AuthUser, WorkshopProfile } from '../types';
 
@@ -105,17 +104,14 @@ export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
       {/* Left Brand Panel (Desktop) */}
       <aside className="theme-original hidden lg:flex lg:w-[44%] xl:w-[42%] bg-slate-900 text-slate-100 flex-col justify-between p-12 border-r border-slate-800">
         <div>
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-lg font-bold font-display tracking-tight text-white">
-                GestorAuto
-              </div>
-              <div className="text-xs text-slate-400">
-                Gestão para Oficinas Mecânicas
-              </div>
+          <div className="space-y-3">
+            <img
+              src="/brand/gestorauto-logo-branco.png"
+              alt="GestorAuto"
+              className="h-24 w-auto"
+            />
+            <div className="text-xs text-slate-400">
+              Gestão para Oficinas Mecânicas
             </div>
           </div>
 
@@ -180,18 +176,21 @@ export function LoginView({ workshop, onLoginSuccess }: LoginViewProps) {
       <main className="flex-1 flex items-center justify-center p-6 sm:p-10">
         <div className="w-full max-w-md space-y-6">
           {/* Mobile Brand Header */}
-          <div className="lg:hidden flex items-center gap-3 justify-center">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0">
-              <Wrench className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="text-base font-bold font-display text-slate-900">
-                GestorAuto
-              </div>
-              <div className="text-xs text-slate-500">
-                {workshop.nome || 'Gestão para Oficinas'}
-              </div>
-            </div>
+          <div className="lg:hidden flex flex-col items-center gap-1.5">
+            {/* Colored logo on the light theme, white version on the dark one */}
+            <img
+              src="/brand/gestorauto-logo.png"
+              alt="GestorAuto"
+              className="h-24 w-auto dark:hidden"
+            />
+            <img
+              src="/brand/gestorauto-logo-branco.png"
+              alt="GestorAuto"
+              className="h-20 w-auto hidden dark:block"
+            />
+            {workshop.nome && (
+              <div className="text-xs text-slate-500">{workshop.nome}</div>
+            )}
           </div>
 
           <div className="bg-surface border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
