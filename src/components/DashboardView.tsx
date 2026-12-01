@@ -34,6 +34,7 @@ import {
 } from '../utils/format';
 import { OSStatusBadge, StockLevelBadge } from './StatusBadge';
 import { DateRange, DateRangeFilter, describeRange } from './DateRangeFilter';
+import { ForecastPanel } from './ForecastPanel';
 
 interface DashboardViewProps {
   serviceOrders: ServiceOrder[];
@@ -434,6 +435,14 @@ export function DashboardView({
           </p>
         </button>
       </div>
+
+      {/* Financial forecast (contas, OS, estoque e médias) */}
+      <ForecastPanel
+        serviceOrders={serviceOrders}
+        parts={parts}
+        financialEntries={financialEntries}
+        onNavigate={onNavigate}
+      />
 
       {/* Middle Section: Dynamic Cashflow Bar Chart + Low Stock Alerts */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

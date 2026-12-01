@@ -17,6 +17,7 @@ import { FinancialEntry, FinancialStatus, FinancialType } from '../types';
 import {
   FINANCE_CATEGORIES_ENTRADA,
   FINANCE_CATEGORIES_SAIDA,
+  SALDO_INICIAL_CAIXA,
 } from '../data/mockData';
 import {
   addDaysISO,
@@ -39,8 +40,6 @@ interface FinanceViewProps {
   externalNewModalOpen: boolean;
   onCloseExternalNewModal: () => void;
 }
-
-const SALDO_INICIAL_CAIXA = 14800.0;
 
 const PAYMENT_FILTER_OPTIONS: Array<'Todas' | FinancialEntry['formaPagamento']> =
   [

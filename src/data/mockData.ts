@@ -61,6 +61,9 @@ export const FINANCE_CATEGORIES_ENTRADA = [
   'Outras Receitas',
 ];
 
+/** Cash on hand before the first recorded entry. */
+export const SALDO_INICIAL_CAIXA = 14800.0;
+
 export const FINANCE_CATEGORIES_SAIDA = [
   'Compra de Peças',
   'Aluguel',
