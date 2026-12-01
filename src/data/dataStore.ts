@@ -248,3 +248,20 @@ export async function restoreBackup(backup: BackupFile): Promise<void> {
 
   await flushData();
 }
+
+/* -------------------------------------------------------------------------- */
+/*                               Backend choice                               */
+/* -------------------------------------------------------------------------- */
+
+/** True when the page is running inside the installed desktop app (Tauri). */
+export function isDesktopApp(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+/** SQLite on the desktop app, localStorage on the web version. */
+export async function chooseBackend(): Promise<StorageBackend> {
+  if (!isDesktopApp()) return localStorageBackend;
+  // Loaded on demand so the web bundle never touches the Tauri APIs.
+  const { createSqliteBackend } = await import('./sqliteBackend');
+  return createSqliteBackend();
+}

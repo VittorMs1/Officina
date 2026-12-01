@@ -59,6 +59,7 @@ import { ThemeToggle } from './components/ThemeToggle';
 import { SettingsView } from './components/SettingsView';
 import {
   DATA_KEYS,
+  isDesktopApp,
   onDataError,
   readData,
   removeData,
@@ -118,8 +119,28 @@ const NAV_ITEMS: NavItem[] = [
   },
 ];
 
+/**
+ * The installed program starts empty for a real workshop; the web version keeps
+ * the sample records so it works as a demo.
+ */
+const USE_SAMPLE_DATA = !isDesktopApp();
+
+const STARTING_DATA = USE_SAMPLE_DATA
+  ? {
+      clients: INITIAL_CLIENTS,
+      parts: INITIAL_PARTS,
+      orders: INITIAL_SERVICE_ORDERS,
+      finance: INITIAL_FINANCIAL_ENTRIES,
+    }
+  : {
+      clients: [] as Client[],
+      parts: [] as Part[],
+      orders: [] as ServiceOrder[],
+      finance: [] as FinancialEntry[],
+    };
+
 const DEFAULT_PREFERENCES: SystemPreferences = {
-  saldoInicialCaixa: SALDO_INICIAL_CAIXA,
+  saldoInicialCaixa: USE_SAMPLE_DATA ? SALDO_INICIAL_CAIXA : 0,
   garantiaPadraoDias: 90,
 };
 
@@ -143,19 +164,19 @@ export default function App() {
 
   // Persisted application state (auto-saved through the data store)
   const [clients, setClients] = useState<Client[]>(() =>
-    readData<Client[]>(DATA_KEYS.clients, INITIAL_CLIENTS)
+    readData<Client[]>(DATA_KEYS.clients, STARTING_DATA.clients)
   );
   const [parts, setParts] = useState<Part[]>(() =>
-    readData<Part[]>(DATA_KEYS.parts, INITIAL_PARTS)
+    readData<Part[]>(DATA_KEYS.parts, STARTING_DATA.parts)
   );
   const [serviceOrders, setServiceOrders] = useState<ServiceOrder[]>(() =>
-    readData<ServiceOrder[]>(DATA_KEYS.orders, INITIAL_SERVICE_ORDERS)
+    readData<ServiceOrder[]>(DATA_KEYS.orders, STARTING_DATA.orders)
   );
   const [financialEntries, setFinancialEntries] = useState<FinancialEntry[]>(
     () =>
       readData<FinancialEntry[]>(
         DATA_KEYS.finance,
-        INITIAL_FINANCIAL_ENTRIES
+        STARTING_DATA.finance
       )
   );
   const [commissionRate, setCommissionRate] = useState<number>(() =>
@@ -744,16 +765,18 @@ export default function App() {
   };
 
   const handleResetDemoData = () => {
-    setClients(INITIAL_CLIENTS);
-    setParts(INITIAL_PARTS);
-    setServiceOrders(INITIAL_SERVICE_ORDERS);
-    setFinancialEntries(INITIAL_FINANCIAL_ENTRIES);
+    setClients(STARTING_DATA.clients);
+    setParts(STARTING_DATA.parts);
+    setServiceOrders(STARTING_DATA.orders);
+    setFinancialEntries(STARTING_DATA.finance);
     setCommissionRate(15);
     setCashClosings([]);
     setConfirmResetOpen(false);
     pushToast(
-      'Dados iniciais restaurados',
-      'Todos os módulos voltaram aos registros de exemplo.',
+      USE_SAMPLE_DATA ? 'Dados iniciais restaurados' : 'Dados apagados',
+      USE_SAMPLE_DATA
+        ? 'Todos os módulos voltaram aos registros de exemplo.'
+        : 'OS, clientes, estoque, lançamentos e fechamentos de caixa foram apagados.',
       'info'
     );
   };
@@ -1112,9 +1135,13 @@ export default function App() {
 
       {confirmResetOpen && (
         <ConfirmDialog
-          title="Restaurar dados iniciais?"
-          description="Isso substituirá as OS, clientes, itens de estoque e lançamentos salvos neste navegador pelos registros de exemplo iniciais."
-          confirmLabel="Restaurar Dados"
+          title={USE_SAMPLE_DATA ? 'Restaurar dados iniciais?' : 'Apagar todos os dados?'}
+          description={
+            USE_SAMPLE_DATA
+              ? 'Isso substituirá as OS, clientes, itens de estoque e lançamentos salvos neste navegador pelos registros de exemplo iniciais.'
+              : 'Isso apaga todas as OS, clientes, itens de estoque, lançamentos e fechamentos de caixa. Os dados da oficina, usuários e configurações são mantidos. Não dá para desfazer: faça um backup antes.'
+          }
+          confirmLabel={USE_SAMPLE_DATA ? 'Restaurar Dados' : 'Apagar Tudo'}
           onCancel={() => setConfirmResetOpen(false)}
           onConfirm={handleResetDemoData}
         />

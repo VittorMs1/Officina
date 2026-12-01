@@ -1,12 +1,13 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
-import { initDataStore } from './data/dataStore';
+import { chooseBackend, initDataStore } from './data/dataStore';
 import './index.css';
 
 const root = createRoot(document.getElementById('root')!);
 
 // Load all saved data into memory before the first render.
-initDataStore()
+chooseBackend()
+  .then((backend) => initDataStore(backend))
   .then(() => root.render(<App />))
   .catch((error) => {
     console.error(error);

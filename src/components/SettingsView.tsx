@@ -803,16 +803,20 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
         </div>
         <div className="p-6">
           <SettingRow
-            label="Restaurar dados de exemplo"
-            help="Apaga OS, clientes, estoque, lançamentos e fechamentos de caixa e coloca os registros de exemplo no lugar. Não dá para desfazer."
+            label={isDesktop ? 'Apagar todos os dados' : 'Restaurar dados de exemplo'}
+            help={
+              isDesktop
+                ? 'Apaga OS, clientes, estoque, lançamentos e fechamentos de caixa, deixando o sistema como recém-instalado. Dados da oficina, usuários e configurações são mantidos. Não dá para desfazer.'
+                : 'Apaga OS, clientes, estoque, lançamentos e fechamentos de caixa e coloca os registros de exemplo no lugar. Não dá para desfazer.'
+            }
           >
             <button
               type="button"
               onClick={onRequestResetDemo}
               className="px-4 py-2 text-sm font-medium text-red-700 bg-surface border border-red-300 rounded-lg hover:bg-red-50 inline-flex items-center gap-1.5 whitespace-nowrap"
             >
-              <RotateCcw className="w-4 h-4" />
-              Restaurar
+              {isDesktop ? <Trash2 className="w-4 h-4" /> : <RotateCcw className="w-4 h-4" />}
+              {isDesktop ? 'Apagar' : 'Restaurar'}
             </button>
           </SettingRow>
         </div>
