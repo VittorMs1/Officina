@@ -257,60 +257,6 @@ export function buildWhatsAppOSMessage(
   return lines.join('\n');
 }
 
-export function exportFinanceToCSV(entries: FinancialEntry[]): void {
-  const headers = [
-    'Data',
-    'Vencimento',
-    'Situação',
-    'Tipo',
-    'Categoria',
-    'Forma de Pagamento',
-    'OS',
-    'Descrição',
-    'Valor (R$)',
-  ];
-
-  const escapeCell = (val: string) => {
-    const clean = val.replace(/"/g, '""');
-    return `"${clean}"`;
-  };
-
-  const rows = entries.map((e) => [
-    formatDateBR(e.data),
-    e.dataVencimento ? formatDateBR(e.dataVencimento) : '',
-    e.status === 'Pago'
-      ? e.tipo === 'Entrada'
-        ? 'Recebido'
-        : 'Pago'
-      : 'Pendente',
-    e.tipo === 'Entrada' ? 'Entrada' : 'Saída',
-    e.categoria,
-    e.formaPagamento,
-    e.osNumero ?? '',
-    e.descricao,
-    (e.tipo === 'Entrada' ? e.valor : -e.valor).toFixed(2).replace('.', ','),
-  ]);
-
-  const csvContent =
-    '\uFEFF' +
-    [headers, ...rows]
-      .map((row) => row.map((cell) => escapeCell(cell)).join(';'))
-      .join('\n');
-
-  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.setAttribute(
-    'download',
-    `extrato-financeiro-${getTodayISO()}.csv`
-  );
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
-  URL.revokeObjectURL(url);
-}
-
 /* -------------------------------------------------------------------------- */
 /*                         OS margin & payment plans                          */
 /* -------------------------------------------------------------------------- */

@@ -6,7 +6,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
-  Download,
+  FileSpreadsheet,
   Lock,
   Search,
   Trash2,
@@ -26,15 +26,15 @@ import {
 } from '../data/mockData';
 import {
   addDaysISO,
-  exportFinanceToCSV,
   formatBRL,
   formatDateBR,
   getTodayISO,
   isWithinRange,
 } from '../utils/format';
+import { exportFinanceToExcel } from '../utils/financeExport';
 import { ConfirmDialog } from './ConfirmDialog';
 import { CashClosingModal } from './CashClosingModal';
-import { DateRange, DateRangeFilter } from './DateRangeFilter';
+import { DateRange, DateRangeFilter, describeRange } from './DateRangeFilter';
 
 type FinanceTab = 'Todas' | 'Entrada' | 'Saida' | 'Pendente';
 
@@ -51,6 +51,8 @@ interface FinanceViewProps {
   currentUserName: string;
   /** Cash on hand before the first entry (Configurações > Financeiro). */
   openingBalance: number;
+  /** Shown in the Excel report header. */
+  workshopName: string;
 }
 
 const PAYMENT_FILTER_OPTIONS: Array<'Todas' | FinancialEntry['formaPagamento']> =
@@ -75,6 +77,7 @@ export function FinanceView({
   onSaveCashClosing,
   currentUserName,
   openingBalance,
+  workshopName,
 }: FinanceViewProps) {
   const [cashClosingOpen, setCashClosingOpen] = useState(false);
   const todayClosed = cashClosings.some((c) => c.data === getTodayISO());
@@ -198,6 +201,28 @@ export function FinanceView({
     searchTerm,
   ]);
 
+  const handleExportExcel = () => {
+    const filtersLabel: string[] = [];
+    if (activeTab === 'Entrada') filtersLabel.push('Somente entradas');
+    if (activeTab === 'Saida') filtersLabel.push('Somente saídas');
+    if (activeTab === 'Pendente') filtersLabel.push('Somente pendentes (todas as datas)');
+    if (paymentFilter !== 'Todas') filtersLabel.push(`Pagamento: ${paymentFilter}`);
+    if (searchTerm.trim()) filtersLabel.push(`Busca: "${searchTerm.trim()}"`);
+
+    exportFinanceToExcel({
+      entries: filteredEntries,
+      allEntries: entries,
+      cashClosings,
+      openingBalance,
+      workshopName,
+      periodLabel:
+        activeTab === 'Pendente' ? 'Todas as datas' : describeRange(range),
+      periodStart: activeTab === 'Pendente' ? '' : range.start,
+      periodEnd: activeTab === 'Pendente' ? '' : range.end,
+      filtersLabel,
+    });
+  };
+
   return (
     <div className="space-y-5">
       {/* Period Selector + Export Bar */}
@@ -214,12 +239,12 @@ export function FinanceView({
 
           <button
             type="button"
-            onClick={() => exportFinanceToCSV(filteredEntries)}
+            onClick={handleExportExcel}
             disabled={filteredEntries.length === 0}
             className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
           >
-            <Download className="w-3.5 h-3.5" />
-            Exportar CSV
+            <FileSpreadsheet className="w-3.5 h-3.5 text-emerald-600" />
+            Exportar Excel
           </button>
 
           <button

@@ -1045,6 +1045,7 @@ export default function App() {
               onSaveCashClosing={handleSaveCashClosing}
               currentUserName={authUser?.nome ?? 'Usuário'}
               openingBalance={preferences.saldoInicialCaixa}
+              workshopName={workshop.nome}
             />
           )}
 
