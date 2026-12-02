@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowDownLeft,
   ArrowUpRight,
+  BarChart3,
   Calendar,
   CheckCircle2,
   Clock,
@@ -141,22 +142,53 @@ export function FinanceView({
     [entries, range, activeTab]
   );
 
-  // Period realized totals
+  // Period realized totals (Receita, Custos Diretos, Lucro Bruto, Despesas Operacionais e Lucro Líquido)
   const periodTotals = useMemo(() => {
     const settled = periodEntries.filter((e) => e.status === 'Pago');
-    const entradas = settled
-      .filter((e) => e.tipo === 'Entrada')
+    const entradasList = settled.filter((e) => e.tipo === 'Entrada');
+    const saidasList = settled.filter((e) => e.tipo === 'Saida');
+
+    const entradas = entradasList.reduce((sum, e) => sum + e.valor, 0);
+    const custosDiretos = saidasList
+      .filter((e) => e.categoria === 'Compra de Peças')
       .reduce((sum, e) => sum + e.valor, 0);
-    const saidas = settled
-      .filter((e) => e.tipo === 'Saida')
-      .reduce((sum, e) => sum + e.valor, 0);
-    const lucro = entradas - saidas;
+    const despesasOperacionaisList = saidasList.filter(
+      (e) => e.categoria !== 'Compra de Peças'
+    );
+    const despesasOperacionais = despesasOperacionaisList.reduce(
+      (sum, e) => sum + e.valor,
+      0
+    );
+    const saidas = custosDiretos + despesasOperacionais;
+    const lucroBruto = entradas - custosDiretos;
+    const lucroLiquido = lucroBruto - despesasOperacionais;
+    const margemBruta = entradas > 0 ? (lucroBruto / entradas) * 100 : 0;
+    const margemLiquida = entradas > 0 ? (lucroLiquido / entradas) * 100 : 0;
+
+    const opByCategoryMap = new Map<string, number>();
+    despesasOperacionaisList.forEach((e) => {
+      opByCategoryMap.set(
+        e.categoria,
+        (opByCategoryMap.get(e.categoria) ?? 0) + e.valor
+      );
+    });
+    const despesasPorCategoria = Array.from(opByCategoryMap.entries()).sort(
+      (a, b) => b[1] - a[1]
+    );
+
     return {
       entradas,
       saidas,
-      lucro,
-      entradasCount: settled.filter((e) => e.tipo === 'Entrada').length,
-      saidasCount: settled.filter((e) => e.tipo === 'Saida').length,
+      custosDiretos,
+      despesasOperacionais,
+      lucroBruto,
+      lucroLiquido,
+      margemBruta,
+      margemLiquida,
+      despesasPorCategoria,
+      lucro: lucroLiquido,
+      entradasCount: entradasList.length,
+      saidasCount: saidasList.length,
     };
   }, [periodEntries]);
 
@@ -359,6 +391,234 @@ export function FinanceView({
             </span>
           </p>
         </button>
+      </div>
+
+      {/* Lucro Bruto x Lucro Líquido (DRE Simplificada do Período) */}
+      <div className="bg-surface border border-slate-200 rounded-xl overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+              <BarChart3 className="w-4 h-4" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-slate-900">
+                Lucro Bruto e Lucro Líquido
+              </h2>
+              <p className="text-xs text-slate-500">
+                Resultado gerencial do período selecionado (apenas movimentações realizadas)
+              </p>
+            </div>
+          </div>
+          <span className="text-[11px] font-mono text-slate-500 tabular-nums">
+            {range.start && range.end
+              ? `${formatDateBR(range.start)} a ${formatDateBR(range.end)}`
+              : 'Todo o histórico'}
+          </span>
+        </div>
+
+        <div className="p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Left: Side-by-side Gross vs Net Profit cards */}
+          <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Lucro Bruto */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Lucro Bruto
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md border tabular-nums ${
+                      periodTotals.lucroBruto >= 0
+                        ? 'bg-blue-50 text-blue-700 border-blue-200'
+                        : 'bg-red-50 text-red-700 border-red-200'
+                    }`}
+                  >
+                    Margem {periodTotals.margemBruta.toFixed(1).replace('.', ',')}%
+                  </span>
+                </div>
+
+                <div
+                  className={`text-2xl font-bold font-display tabular-nums ${
+                    periodTotals.lucroBruto >= 0
+                      ? 'text-blue-700'
+                      : 'text-red-700'
+                  }`}
+                >
+                  {formatBRL(periodTotals.lucroBruto)}
+                </div>
+
+                <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
+                  Receita realizada menos custos diretos com compra de peças e insumos.
+                </p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 font-mono tabular-nums">
+                  <span>Retenção sobre receita</span>
+                  <span>
+                    {Math.max(
+                      0,
+                      Math.min(100, Math.round(periodTotals.margemBruta))
+                    )}
+                    %
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      periodTotals.lucroBruto >= 0
+                        ? 'bg-blue-600'
+                        : 'bg-red-600'
+                    }`}
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, periodTotals.margemBruta)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Lucro Líquido */}
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-2">
+                  <span className="text-xs font-semibold text-slate-700">
+                    Lucro Líquido
+                  </span>
+                  <span
+                    className={`inline-flex items-center px-2 py-0.5 text-[11px] font-mono font-semibold rounded-md border tabular-nums ${
+                      periodTotals.lucroLiquido >= 0
+                        ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                        : 'bg-red-50 text-red-700 border-red-200'
+                    }`}
+                  >
+                    Margem{' '}
+                    {periodTotals.margemLiquida.toFixed(1).replace('.', ',')}%
+                  </span>
+                </div>
+
+                <div
+                  className={`text-2xl font-bold font-display tabular-nums ${
+                    periodTotals.lucroLiquido >= 0
+                      ? 'text-emerald-700'
+                      : 'text-red-700'
+                  }`}
+                >
+                  {formatBRL(periodTotals.lucroLiquido)}
+                </div>
+
+                <p className="mt-1.5 text-[11px] text-slate-500 leading-relaxed">
+                  Lucro Bruto menos despesas fixas e operacionais (aluguel, energia, salários, etc.).
+                </p>
+              </div>
+
+              <div className="mt-4 pt-3 border-t border-slate-200/80 space-y-1.5">
+                <div className="flex items-center justify-between text-[11px] text-slate-600 font-mono tabular-nums">
+                  <span>Retenção líquida final</span>
+                  <span>
+                    {Math.max(
+                      0,
+                      Math.min(100, Math.round(periodTotals.margemLiquida))
+                    )}
+                    %
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-slate-200 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all ${
+                      periodTotals.lucroLiquido >= 0
+                        ? 'bg-emerald-600'
+                        : 'bg-red-600'
+                    }`}
+                    style={{
+                      width: `${Math.max(
+                        0,
+                        Math.min(100, periodTotals.margemLiquida)
+                      )}%`,
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Compact DRE Waterfall Summary */}
+          <div className="lg:col-span-5 bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col justify-between">
+            <div className="space-y-2 text-xs">
+              <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide mb-2.5">
+                Demonstrativo Resumido (DRE)
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-slate-700">
+                <span>(+) Receita Realizada</span>
+                <span className="font-mono font-semibold text-emerald-700 tabular-nums">
+                  {formatBRL(periodTotals.entradas)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 text-slate-600">
+                <span>(−) Custos Diretos (Compra de Peças)</span>
+                <span className="font-mono text-red-600 tabular-nums">
+                  − {formatBRL(periodTotals.custosDiretos)}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-200 font-semibold text-slate-900">
+                <span>(=) Lucro Bruto</span>
+                <span
+                  className={`font-mono tabular-nums ${
+                    periodTotals.lucroBruto >= 0
+                      ? 'text-blue-700'
+                      : 'text-red-700'
+                  }`}
+                >
+                  {formatBRL(periodTotals.lucroBruto)}
+                </span>
+              </div>
+
+              <div className="pt-1 space-y-1">
+                <div className="flex items-center justify-between gap-3 text-slate-600">
+                  <span>(−) Despesas Operacionais</span>
+                  <span className="font-mono text-red-600 tabular-nums">
+                    − {formatBRL(periodTotals.despesasOperacionais)}
+                  </span>
+                </div>
+
+                {periodTotals.despesasPorCategoria.length > 0 && (
+                  <div className="pl-3 space-y-0.5 text-[11px] text-slate-500">
+                    {periodTotals.despesasPorCategoria.map(([cat, val]) => (
+                      <div
+                        key={cat}
+                        className="flex items-center justify-between gap-2"
+                      >
+                        <span className="truncate">• {cat}</span>
+                        <span className="font-mono tabular-nums shrink-0">
+                          {formatBRL(val)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="mt-3 pt-2.5 border-t border-slate-300 flex items-center justify-between gap-3 text-sm font-bold text-slate-900">
+              <span>(=) Lucro Líquido</span>
+              <span
+                className={`font-mono tabular-nums ${
+                  periodTotals.lucroLiquido >= 0
+                    ? 'text-emerald-700'
+                    : 'text-red-700'
+                }`}
+              >
+                {formatBRL(periodTotals.lucroLiquido)}
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Payment Method Breakdown Strip */}
