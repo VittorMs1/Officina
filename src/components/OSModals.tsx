@@ -14,13 +14,16 @@ import {
   Printer,
   ShieldCheck,
   Trash2,
+  User,
   UserPlus,
+  Wrench,
   X,
 } from 'lucide-react';
 import {
   Client,
   FinanceMethod,
   FuelLevel,
+  Mechanic,
   OSPartItem,
   OSPaymentPlan,
   OSServiceItem,
@@ -31,7 +34,6 @@ import {
   Vehicle,
   WorkshopProfile,
 } from '../types';
-import { MECHANICS } from '../data/mockData';
 import {
   addDaysISO,
   buildInstallments,
@@ -44,6 +46,8 @@ import {
   formatDateBR,
   formatNumberBR,
   formatPercentBR,
+  getOSMechanics,
+  getServiceMechanic,
   getTodayISO,
   normalizePlate,
 } from '../utils/format';
@@ -55,6 +59,7 @@ import { OSStatusBadge } from './StatusBadge';
 
 interface NewOSModalProps {
   clients: Client[];
+  mechanics: Mechanic[];
   parts: Part[];
   nextNumber: string;
   initialOS?: ServiceOrder;
@@ -66,6 +71,7 @@ interface NewOSModalProps {
     clientId: string,
     vehicle: Omit<Vehicle, 'id'>
   ) => Vehicle;
+  onQuickAddMechanic?: (mechanic: Omit<Mechanic, 'id'>) => Mechanic;
 }
 
 const QUICK_SERVICES: Array<{ descricao: string; valor: number }> = [
@@ -79,6 +85,7 @@ const FUEL_LEVELS: FuelLevel[] = ['Reserva', '1/4', '1/2', '3/4', 'Cheio'];
 
 export function NewOSModal({
   clients,
+  mechanics,
   parts,
   nextNumber,
   initialOS,
@@ -87,6 +94,7 @@ export function NewOSModal({
   onUpdate,
   onQuickCreateClient,
   onQuickAddVehicle,
+  onQuickAddMechanic,
 }: NewOSModalProps) {
   const isEditing = Boolean(initialOS);
   const firstClient = clients[0];
@@ -95,11 +103,15 @@ export function NewOSModal({
   const initialVehicle =
     initialClient?.veiculos.find((v) => v.id === initialOS?.veiculoId) ??
     initialClient?.veiculos[0];
+  const activeMechanicNames = useMemo(
+    () => mechanics.filter((m) => m.ativo).map((m) => m.nome),
+    [mechanics]
+  );
 
   const [clienteId, setClienteId] = useState(initialClient?.id ?? '');
   const [veiculoId, setVeiculoId] = useState(initialVehicle?.id ?? '');
   const [mecanico, setMecanico] = useState(
-    initialOS?.mecanico ?? MECHANICS[0]
+    initialOS?.mecanico ?? activeMechanicNames[0] ?? ''
   );
   const [statusInicial, setStatusInicial] = useState<
     Exclude<OSStatus, 'Fechada'>
@@ -113,10 +125,10 @@ export function NewOSModal({
     initialOS?.descricaoProblema ?? ''
   );
 
-  // Quick inline client / vehicle creator states
-  const [quickMode, setQuickMode] = useState<'none' | 'client' | 'vehicle'>(
-    'none'
-  );
+  // Quick inline client / vehicle / mechanic creator states
+  const [quickMode, setQuickMode] = useState<
+    'none' | 'client' | 'vehicle' | 'mechanic'
+  >('none');
   const [qNome, setQNome] = useState('');
   const [qTelefone, setQTelefone] = useState('');
   const [qDocumento, setQDocumento] = useState('');
@@ -125,6 +137,9 @@ export function NewOSModal({
   const [qAno, setQAno] = useState('2023');
   const [qPlaca, setQPlaca] = useState('');
   const [qKm, setQKm] = useState('');
+  const [qMecNome, setQMecNome] = useState('');
+  const [qMecEspecialidade, setQMecEspecialidade] = useState('');
+  const [qMecTelefone, setQMecTelefone] = useState('');
 
   // Checklist de Entrada
   const [kmEntrada, setKmEntrada] = useState<string>(
@@ -155,6 +170,9 @@ export function NewOSModal({
   );
   const [novaDescServico, setNovaDescServico] = useState('');
   const [novoValorServico, setNovoValorServico] = useState('');
+  const [novoMecanicoServico, setNovoMecanicoServico] = useState(
+    initialOS?.mecanico ?? activeMechanicNames[0] ?? ''
+  );
 
   // Peças selecionadas
   const [pecasOS, setPecasOS] = useState<OSPartItem[]>(initialOS?.pecas ?? []);
@@ -168,6 +186,27 @@ export function NewOSModal({
     [clients, clienteId]
   );
 
+  const availableMechanics = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [
+            ...activeMechanicNames,
+            mecanico,
+            ...servicos
+              .map((s) => s.mecanico)
+              .filter((m): m is string => Boolean(m)),
+          ].filter(Boolean)
+        )
+      ),
+    [activeMechanicNames, mecanico, servicos]
+  );
+
+  const participatingMechanics = useMemo(
+    () => getOSMechanics({ mecanico, servicos }),
+    [mecanico, servicos]
+  );
+
   const resetQuickForm = () => {
     setQNome('');
     setQTelefone('');
@@ -177,7 +216,38 @@ export function NewOSModal({
     setQAno('2023');
     setQPlaca('');
     setQKm('');
+    setQMecNome('');
+    setQMecEspecialidade('');
+    setQMecTelefone('');
     setQuickMode('none');
+  };
+
+  const handleSaveQuickMechanic = () => {
+    if (!onQuickAddMechanic) return;
+    const cleanName = qMecNome.trim();
+    if (cleanName.length < 2) {
+      setError('Informe o nome completo do mecânico.');
+      return;
+    }
+    const existing = mechanics.find(
+      (m) => m.nome.toLowerCase() === cleanName.toLowerCase()
+    );
+    if (existing) {
+      setError('Já existe um mecânico cadastrado com esse nome.');
+      return;
+    }
+    const created = onQuickAddMechanic({
+      nome: cleanName,
+      especialidade: qMecEspecialidade.trim() || undefined,
+      telefone: qMecTelefone.trim() || undefined,
+      ativo: true,
+    });
+    if (!mecanico || novoMecanicoServico === mecanico) {
+      setNovoMecanicoServico(created.nome);
+    }
+    setMecanico(created.nome);
+    setError('');
+    resetQuickForm();
   };
 
   const handleSaveQuickClient = () => {
@@ -255,6 +325,13 @@ export function NewOSModal({
     }
   };
 
+  const handleLeadMechanicChange = (nextMechanic: string) => {
+    setMecanico(nextMechanic);
+    if (novoMecanicoServico === mecanico) {
+      setNovoMecanicoServico(nextMechanic);
+    }
+  };
+
   const handleAddService = () => {
     const desc = novaDescServico.trim();
     const val = parseFloat(novoValorServico.replace(',', '.'));
@@ -265,7 +342,12 @@ export function NewOSModal({
     setError('');
     setServicos((prev) => [
       ...prev,
-      { id: `srv-${Date.now()}`, descricao: desc, valor: val },
+      {
+        id: `srv-${Date.now()}`,
+        descricao: desc,
+        valor: val,
+        mecanico: novoMecanicoServico || mecanico,
+      },
     ]);
     setNovaDescServico('');
     setNovoValorServico('');
@@ -282,8 +364,15 @@ export function NewOSModal({
         id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
         descricao: preset.descricao,
         valor: preset.valor,
+        mecanico: novoMecanicoServico || mecanico,
       },
     ]);
+  };
+
+  const handleServiceMechanicChange = (id: string, nextMechanic: string) => {
+    setServicos((prev) =>
+      prev.map((s) => (s.id === id ? { ...s, mecanico: nextMechanic } : s))
+    );
   };
 
   const handleRemoveService = (id: string) => {
@@ -347,6 +436,10 @@ export function NewOSModal({
       setError('Selecione ou cadastre um cliente e um veículo.');
       return;
     }
+    if (!mecanico.trim()) {
+      setError('Selecione ou cadastre um mecânico responsável.');
+      return;
+    }
     if (!descricaoProblema.trim()) {
       setError('Descreva o problema relatado ou serviço solicitado.');
       return;
@@ -375,7 +468,10 @@ export function NewOSModal({
       kmEntrada: !isNaN(parsedKm) && parsedKm >= 0 ? parsedKm : undefined,
       nivelCombustivel,
       observacoesEntrada: observacoesEntrada.trim() || undefined,
-      servicos,
+      servicos: servicos.map((s) => ({
+        ...s,
+        mecanico: getServiceMechanic(s, mecanico),
+      })),
       pecas: pecasOS,
     };
 
@@ -542,31 +638,53 @@ export function NewOSModal({
             </div>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1.5">
-                Mecânico Responsável *
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-xs font-medium text-slate-700">
+                  Mecânico Responsável *
+                </label>
+                {onQuickAddMechanic && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQuickMode((m) =>
+                        m === 'mechanic' ? 'none' : 'mechanic'
+                      )
+                    }
+                    className="text-[11px] font-semibold text-blue-600 hover:text-blue-700 inline-flex items-center gap-1"
+                  >
+                    <Wrench className="w-3 h-3" />
+                    {quickMode === 'mechanic' ? 'Fechar' : '+ Novo'}
+                  </button>
+                )}
+              </div>
               <select
                 value={mecanico}
-                onChange={(e) => setMecanico(e.target.value)}
+                onChange={(e) => handleLeadMechanicChange(e.target.value)}
                 className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
-                {MECHANICS.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
+                {availableMechanics.length === 0 ? (
+                  <option value="">Nenhum mecânico cadastrado</option>
+                ) : (
+                  availableMechanics.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))
+                )}
               </select>
             </div>
           </div>
 
-          {/* Inline Quick Client / Quick Vehicle Registration Panel */}
+          {/* Inline Quick Client / Quick Vehicle / Quick Mechanic Registration Panel */}
           {quickMode !== 'none' && (
             <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-semibold text-blue-900">
                   {quickMode === 'client'
                     ? 'Cadastro Rápido de Novo Cliente + Veículo'
-                    : `Adicionar Novo Veículo para ${selectedClient?.nome ?? ''}`}
+                    : quickMode === 'vehicle'
+                      ? `Adicionar Novo Veículo para ${selectedClient?.nome ?? ''}`
+                      : 'Cadastro Rápido de Mecânico'}
                 </span>
                 <button
                   type="button"
@@ -577,71 +695,99 @@ export function NewOSModal({
                 </button>
               </div>
 
-              {quickMode === 'client' && (
+              {quickMode === 'mechanic' ? (
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <input
                     type="text"
-                    value={qNome}
-                    onChange={(e) => setQNome(e.target.value)}
-                    placeholder="Nome do cliente *"
+                    value={qMecNome}
+                    onChange={(e) => setQMecNome(e.target.value)}
+                    placeholder="Nome do mecânico *"
                     className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <input
                     type="text"
-                    value={qTelefone}
-                    onChange={(e) => setQTelefone(e.target.value)}
-                    placeholder="WhatsApp (85) 99999-0000 *"
-                    className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    value={qMecEspecialidade}
+                    onChange={(e) => setQMecEspecialidade(e.target.value)}
+                    placeholder="Especialidade (opcional)"
+                    className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                   <input
-                    type="text"
-                    value={qDocumento}
-                    onChange={(e) => setQDocumento(e.target.value)}
-                    placeholder="CPF / CNPJ (opcional)"
+                    type="tel"
+                    value={qMecTelefone}
+                    onChange={(e) => setQMecTelefone(e.target.value)}
+                    placeholder="Telefone / WhatsApp (opcional)"
                     className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
                   />
                 </div>
-              )}
+              ) : (
+                <>
+                  {quickMode === 'client' && (
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <input
+                        type="text"
+                        value={qNome}
+                        onChange={(e) => setQNome(e.target.value)}
+                        placeholder="Nome do cliente *"
+                        className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                      />
+                      <input
+                        type="text"
+                        value={qTelefone}
+                        onChange={(e) => setQTelefone(e.target.value)}
+                        placeholder="WhatsApp (85) 99999-0000 *"
+                        className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                      />
+                      <input
+                        type="text"
+                        value={qDocumento}
+                        onChange={(e) => setQDocumento(e.target.value)}
+                        placeholder="CPF / CNPJ (opcional)"
+                        className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                      />
+                    </div>
+                  )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                <input
-                  type="text"
-                  value={qMarca}
-                  onChange={(e) => setQMarca(e.target.value)}
-                  placeholder="Marca *"
-                  className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
-                />
-                <input
-                  type="text"
-                  value={qModelo}
-                  onChange={(e) => setQModelo(e.target.value)}
-                  placeholder="Modelo *"
-                  className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
-                />
-                <input
-                  type="number"
-                  value={qAno}
-                  onChange={(e) => setQAno(e.target.value)}
-                  placeholder="Ano"
-                  className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
-                />
-                <input
-                  type="text"
-                  value={qPlaca}
-                  onChange={(e) => setQPlaca(normalizePlate(e.target.value))}
-                  placeholder="Placa *"
-                  maxLength={7}
-                  className="px-3 py-1.5 text-xs font-mono uppercase bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
-                />
-                <input
-                  type="number"
-                  min="0"
-                  value={qKm}
-                  onChange={(e) => setQKm(e.target.value)}
-                  placeholder="KM Atual"
-                  className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
-                />
-              </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                    <input
+                      type="text"
+                      value={qMarca}
+                      onChange={(e) => setQMarca(e.target.value)}
+                      placeholder="Marca *"
+                      className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    />
+                    <input
+                      type="text"
+                      value={qModelo}
+                      onChange={(e) => setQModelo(e.target.value)}
+                      placeholder="Modelo *"
+                      className="px-3 py-1.5 text-xs bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    />
+                    <input
+                      type="number"
+                      value={qAno}
+                      onChange={(e) => setQAno(e.target.value)}
+                      placeholder="Ano"
+                      className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    />
+                    <input
+                      type="text"
+                      value={qPlaca}
+                      onChange={(e) => setQPlaca(normalizePlate(e.target.value))}
+                      placeholder="Placa *"
+                      maxLength={7}
+                      className="px-3 py-1.5 text-xs font-mono uppercase bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    />
+                    <input
+                      type="number"
+                      min="0"
+                      value={qKm}
+                      onChange={(e) => setQKm(e.target.value)}
+                      placeholder="KM Atual"
+                      className="px-3 py-1.5 text-xs font-mono bg-surface border border-slate-300 rounded-lg focus:outline-none focus:border-blue-600"
+                    />
+                  </div>
+                </>
+              )}
 
               <div className="flex justify-end">
                 <button
@@ -649,13 +795,17 @@ export function NewOSModal({
                   onClick={
                     quickMode === 'client'
                       ? handleSaveQuickClient
-                      : handleSaveQuickVehicle
+                      : quickMode === 'vehicle'
+                        ? handleSaveQuickVehicle
+                        : handleSaveQuickMechanic
                   }
                   className="px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors"
                 >
                   {quickMode === 'client'
                     ? 'Salvar e Selecionar Cliente'
-                    : 'Salvar e Selecionar Veículo'}
+                    : quickMode === 'vehicle'
+                      ? 'Salvar e Selecionar Veículo'
+                      : 'Salvar e Selecionar Mecânico'}
                 </button>
               </div>
             </div>
@@ -744,9 +894,21 @@ export function NewOSModal({
           {/* Services (Labor) */}
           <div className="border-t border-slate-200 pt-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-              <h3 className="text-sm font-semibold text-slate-900">
-                Serviços (Mão de Obra)
-              </h3>
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-sm font-semibold text-slate-900">
+                    Serviços (Mão de Obra)
+                  </h3>
+                  {participatingMechanics.length > 1 && (
+                    <span className="text-[11px] font-medium text-blue-700 bg-blue-50 border border-blue-200 px-2 py-0.5 rounded">
+                      {participatingMechanics.length} mecânicos nesta OS
+                    </span>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Aponte qual mecânico executou cada serviço para divisão correta de comissão
+                </p>
+              </div>
               <div className="flex flex-wrap items-center gap-1.5">
                 {QUICK_SERVICES.map((preset) => (
                   <button
@@ -766,8 +928,24 @@ export function NewOSModal({
                 value={novaDescServico}
                 onChange={(e) => setNovaDescServico(e.target.value)}
                 placeholder="Descrição do serviço (ex.: Troca de óleo e filtros)"
-                className="flex-1 px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="flex-1 px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
+              <select
+                aria-label="Mecânico do serviço"
+                value={novoMecanicoServico}
+                onChange={(e) => setNovoMecanicoServico(e.target.value)}
+                className="w-full sm:w-44 px-2.5 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+              >
+                {availableMechanics.length === 0 ? (
+                  <option value="">Sem mecânico</option>
+                ) : (
+                  availableMechanics.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))
+                )}
+              </select>
               <input
                 type="number"
                 step="0.01"
@@ -775,7 +953,7 @@ export function NewOSModal({
                 value={novoValorServico}
                 onChange={(e) => setNovoValorServico(e.target.value)}
                 placeholder="Valor (R$)"
-                className="w-full sm:w-36 px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full sm:w-28 px-3 py-2 text-sm font-mono tabular-nums bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
               <button
                 type="button"
@@ -789,27 +967,64 @@ export function NewOSModal({
 
             {servicos.length > 0 && (
               <div className="border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {servicos.map((s) => (
-                  <div
-                    key={s.id}
-                    className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-sm"
-                  >
-                    <span className="text-slate-700">{s.descricao}</span>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="font-mono font-medium text-slate-900 tabular-nums">
-                        {formatBRL(s.valor)}
+                {servicos.map((s) => {
+                  const execMechanic = getServiceMechanic(s, mecanico);
+                  const isDifferentFromLead = execMechanic !== mecanico;
+                  return (
+                    <div
+                      key={s.id}
+                      className="px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-sm"
+                    >
+                      <span className="text-slate-700 flex-1 min-w-0">
+                        {s.descricao}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveService(s.id)}
-                        className="text-slate-400 hover:text-red-600 transition-colors"
-                        aria-label="Remover serviço"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
+                      <div className="flex items-center justify-between sm:justify-end gap-2.5 shrink-0">
+                        <div className="relative flex items-center">
+                          <User
+                            className={`w-3.5 h-3.5 absolute left-2 pointer-events-none ${
+                              isDifferentFromLead
+                                ? 'text-blue-600'
+                                : 'text-slate-400'
+                            }`}
+                          />
+                          <select
+                            aria-label={`Mecânico responsável por ${s.descricao}`}
+                            value={execMechanic}
+                            onChange={(e) =>
+                              handleServiceMechanicChange(s.id, e.target.value)
+                            }
+                            className={`pl-7 pr-2 py-1 text-xs rounded-md border focus:outline-none focus:border-blue-600 cursor-pointer ${
+                              isDifferentFromLead
+                                ? 'bg-blue-50/70 border-blue-200 text-blue-800 font-medium'
+                                : 'bg-slate-50 border-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {availableMechanics.length === 0 ? (
+                              <option value="">Sem mecânico</option>
+                            ) : (
+                              availableMechanics.map((m) => (
+                                <option key={m} value={m}>
+                                  {m}
+                                </option>
+                              ))
+                            )}
+                          </select>
+                        </div>
+                        <span className="font-mono font-medium text-slate-900 tabular-nums min-w-[78px] text-right">
+                          {formatBRL(s.valor)}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveService(s.id)}
+                          className="text-slate-400 hover:text-red-600 transition-colors"
+                          aria-label="Remover serviço"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1491,6 +1706,7 @@ export function ReceiptModal({
   const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
   const { totalServicos, totalPecas, desconto, totalGeral } =
     calculateOSBreakdown(os);
+  const osMechanics = getOSMechanics(os);
 
   const handleCopyWhatsApp = async () => {
     const message = buildWhatsAppOSMessage(os, client, workshop);
@@ -1646,7 +1862,9 @@ export function ReceiptModal({
                     : '—'}
               </p>
               <p className="text-xs text-slate-600 mt-0.5">
-                Mecânico: {os.mecanico}
+                {osMechanics.length > 1
+                  ? `Mecânicos: ${osMechanics.join(', ')}`
+                  : `Mecânico: ${os.mecanico}`}
                 {os.nivelCombustivel
                   ? ` · Combustível: ${os.nivelCombustivel}`
                   : ''}
@@ -1725,6 +1943,7 @@ export function ReceiptModal({
               <thead>
                 <tr className="border-b border-slate-200 text-xs text-slate-500">
                   <th className="py-2 text-left font-medium">Descrição</th>
+                  <th className="py-2 text-left font-medium">Mecânico</th>
                   <th className="py-2 text-right font-medium">Valor</th>
                 </tr>
               </thead>
@@ -1732,6 +1951,9 @@ export function ReceiptModal({
                 {os.servicos.map((s) => (
                   <tr key={s.id}>
                     <td className="py-2 text-slate-800">{s.descricao}</td>
+                    <td className="py-2 text-xs text-slate-600 whitespace-nowrap pr-3">
+                      {getServiceMechanic(s, os.mecanico)}
+                    </td>
                     <td className="py-2 text-right font-mono tabular-nums text-slate-900">
                       {formatBRL(s.valor)}
                     </td>

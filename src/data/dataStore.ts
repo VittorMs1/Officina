@@ -18,6 +18,7 @@ export const DATA_KEYS = {
   session: 'gestorauto_auth_session_v1',
   accounts: 'gestorauto_auth_accounts_v1',
   clients: 'gestorauto_data_clients_v2',
+  mechanics: 'gestorauto_data_mechanics_v1',
   parts: 'gestorauto_data_parts_v2',
   orders: 'gestorauto_data_orders_v2',
   finance: 'gestorauto_data_finance_v2',

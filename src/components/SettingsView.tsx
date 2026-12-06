@@ -13,6 +13,7 @@ import {
   Palette,
   RefreshCw,
   RotateCcw,
+  SlidersHorizontal,
   Sun,
   Trash2,
   Upload,
@@ -20,8 +21,15 @@ import {
   Wallet,
   Wrench,
 } from 'lucide-react';
-import { AuthUser, SystemPreferences, WorkshopProfile } from '../types';
+import {
+  AuthUser,
+  Mechanic,
+  ServiceOrder,
+  SystemPreferences,
+  WorkshopProfile,
+} from '../types';
 import { UsersSection } from './UsersSection';
+import { MechanicsSection } from './MechanicsSection';
 import { formatBRL, formatDateBR, getTodayISO } from '../utils/format';
 import { getThemePref, setThemePref, subscribeTheme, ThemePref } from '../utils/theme';
 import { ForecastSettings } from '../utils/forecast';
@@ -40,13 +48,21 @@ import {
   summarizeBackup,
 } from '../data/dataStore';
 
-type SectionId = 'oficina' | 'usuarios' | 'aparencia' | 'operacao' | 'financeiro' | 'sistema';
+export type SettingsSectionId =
+  | 'oficina'
+  | 'mecanicos'
+  | 'usuarios'
+  | 'aparencia'
+  | 'operacao'
+  | 'financeiro'
+  | 'sistema';
 
-const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: LucideIcon }> = [
+const SECTIONS: Array<{ id: SettingsSectionId; label: string; hint: string; icon: LucideIcon }> = [
   { id: 'oficina', label: 'Oficina', hint: 'Nome, contato e logo', icon: Building2 },
+  { id: 'mecanicos', label: 'Mecânicos', hint: 'Cadastro da equipe técnica', icon: Wrench },
   { id: 'usuarios', label: 'Usuários', hint: 'Equipe e senhas', icon: Users },
   { id: 'aparencia', label: 'Aparência', hint: 'Tema claro ou escuro', icon: Palette },
-  { id: 'operacao', label: 'Operação', hint: 'Comissão e garantia', icon: Wrench },
+  { id: 'operacao', label: 'Operação', hint: 'Comissão e garantia', icon: SlidersHorizontal },
   { id: 'financeiro', label: 'Financeiro', hint: 'Caixa e previsão', icon: Wallet },
   { id: 'sistema', label: 'Dados do sistema', hint: 'Backup e restauração', icon: Database },
 ];
@@ -54,6 +70,12 @@ const SECTIONS: Array<{ id: SectionId; label: string; hint: string; icon: Lucide
 interface SettingsViewProps {
   workshop: WorkshopProfile;
   onSaveWorkshop: (profile: WorkshopProfile) => void;
+  mechanics: Mechanic[];
+  serviceOrders: ServiceOrder[];
+  onAddMechanic: (data: Omit<Mechanic, 'id'>) => void;
+  onUpdateMechanic: (id: string, data: Omit<Mechanic, 'id'>) => void;
+  onToggleMechanicActive: (id: string) => void;
+  onDeleteMechanic: (id: string) => void;
   commissionRate: number;
   onChangeCommissionRate: (rate: number) => void;
   preferences: SystemPreferences;
@@ -61,6 +83,7 @@ interface SettingsViewProps {
   onRequestResetDemo: () => void;
   currentUser: AuthUser;
   onCurrentUserUpdated: (user: AuthUser) => void;
+  initialSection?: SettingsSectionId;
 }
 
 /* ------------------------------- Shared bits ------------------------------ */
@@ -1079,8 +1102,14 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
 /* ---------------------------------- View ---------------------------------- */
 
 export function SettingsView(props: SettingsViewProps) {
-  const [section, setSection] = useState<SectionId>('oficina');
+  const [section, setSection] = useState<SettingsSectionId>(
+    props.initialSection ?? 'oficina'
+  );
+  useEffect(() => {
+    if (props.initialSection) setSection(props.initialSection);
+  }, [props.initialSection]);
   const current = SECTIONS.find((s) => s.id === section) ?? SECTIONS[0];
+  const hasActiveMechanics = props.mechanics.some((m) => m.ativo);
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[230px_minmax(0,1fr)] gap-6 items-start">
@@ -1107,7 +1136,8 @@ export function SettingsView(props: SettingsViewProps) {
                 <span className="block text-sm font-medium">{s.label}</span>
                 <span className="hidden lg:block text-[11px] text-slate-500">{s.hint}</span>
               </span>
-              {s.id === 'oficina' && !props.workshop.nome && (
+              {((s.id === 'oficina' && !props.workshop.nome) ||
+                (s.id === 'mecanicos' && !hasActiveMechanics)) && (
                 <span
                   className="ml-auto w-2 h-2 rounded-full bg-amber-500"
                   aria-label="Pendente"
@@ -1126,6 +1156,17 @@ export function SettingsView(props: SettingsViewProps) {
 
         {section === 'oficina' && (
           <WorkshopSection workshop={props.workshop} onSave={props.onSaveWorkshop} />
+        )}
+        {section === 'mecanicos' && (
+          <MechanicsSection
+            mechanics={props.mechanics}
+            serviceOrders={props.serviceOrders}
+            defaultCommissionRate={props.commissionRate}
+            onAddMechanic={props.onAddMechanic}
+            onUpdateMechanic={props.onUpdateMechanic}
+            onToggleActive={props.onToggleMechanicActive}
+            onDeleteMechanic={props.onDeleteMechanic}
+          />
         )}
         {section === 'usuarios' && (
           <UsersSection

@@ -18,6 +18,7 @@ import {
   CashClosing,
   Client,
   FinancialEntry,
+  Mechanic,
   ModuleId,
   OSStatus,
   Part,
@@ -32,6 +33,7 @@ import {
   HISTORICAL_CASHFLOW,
   INITIAL_CLIENTS,
   INITIAL_FINANCIAL_ENTRIES,
+  INITIAL_MECHANICS,
   INITIAL_PARTS,
   INITIAL_SERVICE_ORDERS,
   SALDO_INICIAL_CAIXA,
@@ -56,7 +58,7 @@ import {
 } from './components/OSModals';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { ThemeToggle } from './components/ThemeToggle';
-import { SettingsView } from './components/SettingsView';
+import { SettingsSectionId, SettingsView } from './components/SettingsView';
 import { UpdateNotice } from './components/UpdateNotice';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { findAccount, isActive, toAuthUser } from './data/accounts';
@@ -131,12 +133,14 @@ const USE_SAMPLE_DATA = !isDesktopApp();
 const STARTING_DATA = USE_SAMPLE_DATA
   ? {
       clients: INITIAL_CLIENTS,
+      mechanics: INITIAL_MECHANICS,
       parts: INITIAL_PARTS,
       orders: INITIAL_SERVICE_ORDERS,
       finance: INITIAL_FINANCIAL_ENTRIES,
     }
   : {
       clients: [] as Client[],
+      mechanics: [] as Mechanic[],
       parts: [] as Part[],
       orders: [] as ServiceOrder[],
       finance: [] as FinancialEntry[],
@@ -176,11 +180,16 @@ export default function App() {
   };
 
   const [activeModule, setActiveModule] = useState<ModuleId>('ordens');
+  const [settingsSection, setSettingsSection] =
+    useState<SettingsSectionId>('oficina');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Persisted application state (auto-saved through the data store)
   const [clients, setClients] = useState<Client[]>(() =>
     readData<Client[]>(DATA_KEYS.clients, STARTING_DATA.clients)
+  );
+  const [mechanics, setMechanics] = useState<Mechanic[]>(() =>
+    readData<Mechanic[]>(DATA_KEYS.mechanics, STARTING_DATA.mechanics)
   );
   const [parts, setParts] = useState<Part[]>(() =>
     readData<Part[]>(DATA_KEYS.parts, STARTING_DATA.parts)
@@ -221,6 +230,10 @@ export default function App() {
   useEffect(() => {
     writeData(DATA_KEYS.clients, clients);
   }, [clients]);
+
+  useEffect(() => {
+    writeData(DATA_KEYS.mechanics, mechanics);
+  }, [mechanics]);
 
   useEffect(() => {
     writeData(DATA_KEYS.parts, parts);
@@ -627,6 +640,72 @@ export default function App() {
     );
   };
 
+  /* ---------------------------- MECHANIC HANDLERS ---------------------------- */
+
+  const handleAddMechanic = (data: Omit<Mechanic, 'id'>): Mechanic => {
+    const created: Mechanic = {
+      ...data,
+      id: `mec-${Date.now()}`,
+    };
+    setMechanics((prev) => [...prev, created]);
+    pushToast(
+      'Mecânico cadastrado',
+      `${created.nome}${created.especialidade ? ` (${created.especialidade})` : ''} adicionado à equipe.`,
+      'success'
+    );
+    return created;
+  };
+
+  const handleUpdateMechanic = (id: string, data: Omit<Mechanic, 'id'>) => {
+    const previous = mechanics.find((m) => m.id === id);
+    setMechanics((prev) =>
+      prev.map((m) => (m.id === id ? { ...data, id } : m))
+    );
+    if (previous && previous.nome !== data.nome) {
+      setServiceOrders((prev) =>
+        prev.map((os) => ({
+          ...os,
+          mecanico: os.mecanico === previous.nome ? data.nome : os.mecanico,
+          servicos: os.servicos.map((s) =>
+            s.mecanico === previous.nome ? { ...s, mecanico: data.nome } : s
+          ),
+        }))
+      );
+    }
+    pushToast(
+      'Mecânico atualizado',
+      `Cadastro de ${data.nome} salvo com sucesso.`,
+      'info'
+    );
+  };
+
+  const handleToggleMechanicActive = (id: string) => {
+    const target = mechanics.find((m) => m.id === id);
+    if (!target) return;
+    const nextActive = !target.ativo;
+    setMechanics((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, ativo: nextActive } : m))
+    );
+    pushToast(
+      nextActive ? 'Mecânico reativado' : 'Mecânico desativado',
+      nextActive
+        ? `${target.nome} voltou a aparecer na abertura de OS.`
+        : `${target.nome} foi ocultado para novas OS; o histórico foi preservado.`,
+      'info'
+    );
+  };
+
+  const handleDeleteMechanic = (id: string) => {
+    const target = mechanics.find((m) => m.id === id);
+    if (!target) return;
+    setMechanics((prev) => prev.filter((m) => m.id !== id));
+    pushToast(
+      'Mecânico removido',
+      `${target.nome} foi excluído do cadastro.`,
+      'info'
+    );
+  };
+
   /* --------------------------- INVENTORY HANDLERS ---------------------------- */
 
   const handleAdjustStock = (partId: string, delta: number) => {
@@ -783,6 +862,9 @@ export default function App() {
 
   const handleResetDemoData = () => {
     setClients(STARTING_DATA.clients);
+    if (USE_SAMPLE_DATA) {
+      setMechanics(STARTING_DATA.mechanics);
+    }
     setParts(STARTING_DATA.parts);
     setServiceOrders(STARTING_DATA.orders);
     setFinancialEntries(STARTING_DATA.finance);
@@ -817,6 +899,12 @@ export default function App() {
 
   const handleSelectNav = (id: ModuleId) => {
     setActiveModule(id);
+    setMobileMenuOpen(false);
+  };
+
+  const handleOpenSettingsSection = (section: SettingsSectionId) => {
+    setSettingsSection(section);
+    setActiveModule('configuracoes');
     setMobileMenuOpen(false);
   };
 
@@ -1001,12 +1089,14 @@ export default function App() {
               openingBalance={preferences.saldoInicialCaixa}
               serviceOrders={serviceOrders}
               clients={clients}
+              mechanics={mechanics}
               parts={parts}
               financialEntries={financialEntries}
               historicalCashflow={HISTORICAL_CASHFLOW}
               commissionRate={commissionRate}
               onChangeCommissionRate={setCommissionRate}
               onNavigate={setActiveModule}
+              onManageMechanics={() => handleOpenSettingsSection('mecanicos')}
               onOpenReceipt={(os) => setReceiptOS(os)}
               onRequestCloseOS={(os) => setClosingOS(os)}
             />
@@ -1016,6 +1106,7 @@ export default function App() {
             <ServiceOrdersView
               serviceOrders={serviceOrders}
               clients={clients}
+              mechanics={mechanics}
               parts={parts}
               workshop={workshop}
               onOpenNewOS={() => setIsNewOSOpen(true)}
@@ -1091,6 +1182,12 @@ export default function App() {
                   'success'
                 );
               }}
+              mechanics={mechanics}
+              serviceOrders={serviceOrders}
+              onAddMechanic={handleAddMechanic}
+              onUpdateMechanic={handleUpdateMechanic}
+              onToggleMechanicActive={handleToggleMechanicActive}
+              onDeleteMechanic={handleDeleteMechanic}
               commissionRate={commissionRate}
               onChangeCommissionRate={setCommissionRate}
               preferences={preferences}
@@ -1098,6 +1195,7 @@ export default function App() {
               onRequestResetDemo={() => setConfirmResetOpen(true)}
               currentUser={authUser}
               onCurrentUserUpdated={setAuthUser}
+              initialSection={settingsSection}
             />
           )}
         </main>
@@ -1107,6 +1205,7 @@ export default function App() {
       {(isNewOSOpen || editingOS) && (
         <NewOSModal
           clients={clients}
+          mechanics={mechanics}
           parts={parts}
           nextNumber={nextOSNumber}
           initialOS={editingOS ?? undefined}
@@ -1118,6 +1217,7 @@ export default function App() {
           onUpdate={handleUpdateOS}
           onQuickCreateClient={handleAddClient}
           onQuickAddVehicle={handleAddVehicle}
+          onQuickAddMechanic={handleAddMechanic}
         />
       )}
 
@@ -1139,7 +1239,7 @@ export default function App() {
           workshop={workshop}
           onEditWorkshop={() => {
             setReceiptOS(null);
-            handleSelectNav('configuracoes');
+            handleOpenSettingsSection('oficina');
           }}
           onClose={() => setReceiptOS(null)}
           onCopiedWhatsApp={(osNumber) =>

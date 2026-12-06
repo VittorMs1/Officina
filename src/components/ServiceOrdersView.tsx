@@ -22,12 +22,12 @@ import {
 } from 'lucide-react';
 import {
   Client,
+  Mechanic,
   OSStatus,
   Part,
   ServiceOrder,
   WorkshopProfile,
 } from '../types';
-import { MECHANICS } from '../data/mockData';
 import {
   buildWhatsAppOSMessage,
   calculateOSBreakdown,
@@ -37,6 +37,8 @@ import {
   formatDateBR,
   formatNumberBR,
   formatPercentBR,
+  getOSMechanics,
+  getServiceMechanic,
   getTodayISO,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
@@ -45,6 +47,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 interface ServiceOrdersViewProps {
   serviceOrders: ServiceOrder[];
   clients: Client[];
+  mechanics: Mechanic[];
   /** Used to compute each OS's profit (cost of parts). */
   parts: Part[];
   /** Workshop details added to WhatsApp messages. */
@@ -100,6 +103,7 @@ const KANBAN_COLUMNS: Array<{
 export function ServiceOrdersView({
   serviceOrders,
   clients,
+  mechanics,
   parts,
   workshop,
   onOpenNewOS,
@@ -188,6 +192,17 @@ export function ServiceOrdersView({
     };
   }, [serviceOrders, todayISO]);
 
+  const availableMechanics = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...mechanics.map((m) => m.nome),
+          ...serviceOrders.flatMap((os) => getOSMechanics(os)),
+        ])
+      ),
+    [mechanics, serviceOrders]
+  );
+
   const filteredOrders = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     return serviceOrders.filter((os) => {
@@ -198,7 +213,8 @@ export function ServiceOrdersView({
       ) {
         return false;
       }
-      if (mechanicFilter !== 'Todos' && os.mecanico !== mechanicFilter) {
+      const osMechanics = getOSMechanics(os);
+      if (mechanicFilter !== 'Todos' && !osMechanics.includes(mechanicFilter)) {
         return false;
       }
       if (!query) return true;
@@ -206,6 +222,7 @@ export function ServiceOrdersView({
       return (
         os.numero.toLowerCase().includes(query) ||
         os.descricaoProblema.toLowerCase().includes(query) ||
+        osMechanics.some((m) => m.toLowerCase().includes(query)) ||
         (client?.nome.toLowerCase().includes(query) ?? false) ||
         (vehicle?.placa.toLowerCase().includes(query) ?? false) ||
         (vehicle?.modelo.toLowerCase().includes(query) ?? false)
@@ -383,7 +400,7 @@ export function ServiceOrdersView({
                 className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 border border-slate-200 rounded-lg focus:bg-surface focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               >
                 <option value="Todos">Todos os mecânicos</option>
-                {MECHANICS.map((m) => (
+                {availableMechanics.map((m) => (
                   <option key={m} value={m}>
                     {m}
                   </option>
@@ -492,6 +509,7 @@ export function ServiceOrdersView({
                     const margin = calculateOSMargin(os, parts);
                     const isExpanded = Boolean(expandedOSIds[os.id]);
                     const deliveryState = getDeliveryState(os);
+                    const osMechanics = getOSMechanics(os);
 
                     return (
                       <React.Fragment key={os.id}>
@@ -510,7 +528,22 @@ export function ServiceOrdersView({
                               <span className="font-mono tabular-nums">
                                 {formatDateBR(os.dataAbertura)}
                               </span>{' '}
-                              · {os.mecanico.split(' ')[0]}
+                              ·{' '}
+                              <span
+                                title={
+                                  osMechanics.length > 1
+                                    ? `Mecânicos: ${osMechanics.join(', ')}`
+                                    : os.mecanico
+                                }
+                              >
+                                {osMechanics[0]?.split(' ')[0] ??
+                                  os.mecanico.split(' ')[0]}
+                                {osMechanics.length > 1 && (
+                                  <span className="ml-1 text-[11px] font-semibold text-blue-700">
+                                    +{osMechanics.length - 1}
+                                  </span>
+                                )}
+                              </span>
                             </div>
                             {deliveryState === 'atrasada' && (
                               <div className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold text-red-700 bg-red-50 border border-red-200 px-1.5 py-0.5 rounded">
@@ -753,17 +786,29 @@ export function ServiceOrdersView({
                                     Serviços (Mão de Obra)
                                   </h4>
                                   <div className="space-y-1.5">
-                                    {os.servicos.map((s) => (
-                                      <div
-                                        key={s.id}
-                                        className="flex justify-between gap-4 text-slate-600"
-                                      >
-                                        <span>{s.descricao}</span>
-                                        <span className="font-mono tabular-nums text-slate-900 shrink-0">
-                                          {formatBRL(s.valor)}
-                                        </span>
-                                      </div>
-                                    ))}
+                                    {os.servicos.map((s) => {
+                                      const execMechanic = getServiceMechanic(
+                                        s,
+                                        os.mecanico
+                                      );
+                                      return (
+                                        <div
+                                          key={s.id}
+                                          className="flex items-start justify-between gap-4 text-slate-600"
+                                        >
+                                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0">
+                                            <span>{s.descricao}</span>
+                                            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500 bg-surface border border-slate-200 px-1.5 py-0.5 rounded">
+                                              <User className="w-3 h-3 text-slate-400" />
+                                              {execMechanic}
+                                            </span>
+                                          </div>
+                                          <span className="font-mono tabular-nums text-slate-900 shrink-0">
+                                            {formatBRL(s.valor)}
+                                          </span>
+                                        </div>
+                                      );
+                                    })}
                                   </div>
                                 </div>
 
@@ -856,6 +901,7 @@ export function ServiceOrdersView({
                         const isClosed = os.status === 'Fechada';
                         const isBudget = os.status === 'Orçamento';
                         const deliveryState = getDeliveryState(os);
+                        const osMechanics = getOSMechanics(os);
 
                         return (
                           <div
@@ -901,8 +947,22 @@ export function ServiceOrdersView({
                                   ? `${vehicle.marca} ${vehicle.modelo}`
                                   : 'Veículo'}
                               </div>
-                              <div className="text-xs text-slate-500 mt-0.5 truncate">
-                                {client?.nome} · {os.mecanico.split(' ')[0]}
+                              <div
+                                className="text-xs text-slate-500 mt-0.5 truncate"
+                                title={
+                                  osMechanics.length > 1
+                                    ? `${client?.nome ?? ''} · Mecânicos: ${osMechanics.join(', ')}`
+                                    : undefined
+                                }
+                              >
+                                {client?.nome} ·{' '}
+                                {osMechanics[0]?.split(' ')[0] ??
+                                  os.mecanico.split(' ')[0]}
+                                {osMechanics.length > 1 && (
+                                  <span className="ml-1 font-semibold text-blue-700">
+                                    +{osMechanics.length - 1}
+                                  </span>
+                                )}
                               </div>
                               <p className="text-xs text-slate-600 mt-1.5 line-clamp-2">
                                 {os.descricaoProblema}

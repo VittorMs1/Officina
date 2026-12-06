@@ -1,6 +1,7 @@
 import {
   Client,
   FinancialEntry,
+  Mechanic,
   MonthlyCashflow,
   Part,
   ServiceOrder,
@@ -37,12 +38,38 @@ function monthsAgoLabel(monthsAgo: number): string {
   return MONTH_SHORT_PT[d.getMonth()];
 }
 
-export const MECHANICS = [
-  'Carlos Eduardo',
-  'Rafael Mendes',
-  'Tiago Nascimento',
-  'Bruno Ferreira',
+export const INITIAL_MECHANICS: Mechanic[] = [
+  {
+    id: 'mec-1',
+    nome: 'Carlos Eduardo',
+    especialidade: 'Motor e Revisão Geral',
+    telefone: '(85) 99124-3011',
+    ativo: true,
+  },
+  {
+    id: 'mec-2',
+    nome: 'Rafael Mendes',
+    especialidade: 'Freios, Alinhamento e Suspensão',
+    telefone: '(85) 99248-5520',
+    ativo: true,
+  },
+  {
+    id: 'mec-3',
+    nome: 'Tiago Nascimento',
+    especialidade: 'Injeção Eletrônica e Scanner',
+    telefone: '(85) 99612-8840',
+    ativo: true,
+  },
+  {
+    id: 'mec-4',
+    nome: 'Bruno Ferreira',
+    especialidade: 'Elétrica e Ar-Condicionado',
+    telefone: '(85) 99805-1492',
+    ativo: true,
+  },
 ];
+
+export const MECHANICS = INITIAL_MECHANICS.map((m) => m.nome);
 
 export const PART_CATEGORIES = [
   'Lubrificantes',
@@ -335,8 +362,18 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     nivelCombustivel: '1/2',
     observacoesEntrada: 'Lataria íntegra; estepe, macaco e triângulo conferidos.',
     servicos: [
-      { id: 'srv-1', descricao: 'Mão de obra revisão 45.000 km', valor: 220.0 },
-      { id: 'srv-2', descricao: 'Alinhamento e balanceamento 4 rodas', valor: 140.0 },
+      {
+        id: 'srv-1',
+        descricao: 'Mão de obra revisão 45.000 km',
+        valor: 220.0,
+        mecanico: 'Carlos Eduardo',
+      },
+      {
+        id: 'srv-2',
+        descricao: 'Alinhamento e balanceamento 4 rodas',
+        valor: 140.0,
+        mecanico: 'Rafael Mendes',
+      },
     ],
     pecas: [
       {
@@ -477,8 +514,18 @@ export const INITIAL_SERVICE_ORDERS: ServiceOrder[] = [
     kmEntrada: 84200,
     nivelCombustivel: '1/2',
     servicos: [
-      { id: 'srv-9', descricao: 'Revisão completa de 80.000 km', valor: 420.0 },
-      { id: 'srv-10', descricao: 'Limpeza de corpo de borboleta e injeção', valor: 160.0 },
+      {
+        id: 'srv-9',
+        descricao: 'Revisão completa de 80.000 km',
+        valor: 420.0,
+        mecanico: 'Carlos Eduardo',
+      },
+      {
+        id: 'srv-10',
+        descricao: 'Limpeza de corpo de borboleta e injeção',
+        valor: 160.0,
+        mecanico: 'Tiago Nascimento',
+      },
     ],
     pecas: [
       {

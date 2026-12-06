@@ -29,6 +29,16 @@ export interface AuthUser {
   cargo: 'Administrador' | 'Recepção' | 'Mecânico Líder';
 }
 
+export interface Mechanic {
+  id: string;
+  nome: string;
+  especialidade?: string;
+  telefone?: string;
+  /** Percentual próprio de comissão sobre mão de obra; quando vazio, usa a comissão padrão da oficina. */
+  comissaoPercent?: number;
+  ativo: boolean;
+}
+
 export interface Vehicle {
   id: string;
   marca: string;
@@ -64,6 +74,8 @@ export interface OSServiceItem {
   id: string;
   descricao: string;
   valor: number;
+  /** Mecânico que executou este serviço (quando vazio, herda o responsável da OS). */
+  mecanico?: string;
 }
 
 export interface OSPartItem {

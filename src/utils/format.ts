@@ -3,6 +3,7 @@ import {
   FinanceMethod,
   FinancialEntry,
   OSInstallment,
+  OSServiceItem,
   Part,
   ServiceOrder,
   Vehicle,
@@ -102,6 +103,27 @@ export function calculateOSBreakdown(
     desconto,
     totalGeral: subtotal - desconto,
   };
+}
+
+/** Resolves the mechanic who performed a service item, falling back to the OS lead mechanic. */
+export function getServiceMechanic(
+  service: Pick<OSServiceItem, 'mecanico'>,
+  osLeadMechanic: string
+): string {
+  return service.mecanico?.trim() || osLeadMechanic;
+}
+
+/** Returns the unique list of mechanics involved in an OS (lead + every service executor). */
+export function getOSMechanics(
+  os: Pick<ServiceOrder, 'mecanico' | 'servicos'>
+): string[] {
+  const names = new Set<string>();
+  if (os.mecanico?.trim()) names.add(os.mecanico.trim());
+  for (const s of os.servicos) {
+    const m = s.mecanico?.trim();
+    if (m) names.add(m);
+  }
+  return Array.from(names);
 }
 
 export function normalizePlate(raw: string): string {

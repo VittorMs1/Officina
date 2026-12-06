@@ -14,18 +14,20 @@ import {
 import {
   Client,
   FinancialEntry,
+  Mechanic,
   ModuleId,
   MonthlyCashflow,
   Part,
   ServiceOrder,
 } from '../types';
-import { MECHANICS } from '../data/mockData';
 import {
   addDaysISO,
   calculateOSBreakdown,
   countDaysInclusive,
   formatBRL,
   formatDateBR,
+  getOSMechanics,
+  getServiceMechanic,
   getTodayISO,
   isWithinRange,
   parseISODate,
@@ -41,12 +43,14 @@ interface DashboardViewProps {
   openingBalance: number;
   serviceOrders: ServiceOrder[];
   clients: Client[];
+  mechanics: Mechanic[];
   parts: Part[];
   financialEntries: FinancialEntry[];
   historicalCashflow: MonthlyCashflow[];
   commissionRate: number;
   onChangeCommissionRate: (rate: number) => void;
   onNavigate: (module: ModuleId) => void;
+  onManageMechanics?: () => void;
   onOpenReceipt: (os: ServiceOrder) => void;
   onRequestCloseOS: (os: ServiceOrder) => void;
 }
@@ -148,11 +152,13 @@ export function DashboardView({
   openingBalance,
   serviceOrders,
   clients,
+  mechanics,
   parts,
   financialEntries,
   commissionRate,
   onChangeCommissionRate,
   onNavigate,
+  onManageMechanics,
   onOpenReceipt,
   onRequestCloseOS,
 }: DashboardViewProps) {
@@ -204,41 +210,70 @@ export function DashboardView({
     return { entradas, saidas, saldo: entradas - saidas, count: filtered.length };
   }, [settledEntries, range]);
 
-  // Mechanic performance & commission report for selected period
+  // Mechanic performance & commission report for selected period (credited per executed service)
   const mechanicPerformance = useMemo(() => {
+    const mechanicByName = new Map(mechanics.map((m) => [m.nome, m]));
     const allMechanics = Array.from(
-      new Set([...MECHANICS, ...serviceOrders.map((os) => os.mecanico)])
+      new Set([
+        ...mechanics.filter((m) => m.ativo).map((m) => m.nome),
+        ...serviceOrders.flatMap((os) => getOSMechanics(os)),
+      ])
     );
 
     const rows = allMechanics.map((name) => {
-      const closed = closedOrdersInPeriod.filter((os) => os.mecanico === name);
-      const open = openOrders.filter((os) => os.mecanico === name);
+      const record = mechanicByName.get(name);
+      const effectiveRate = record?.comissaoPercent ?? commissionRate;
+      const hasCustomRate = record?.comissaoPercent !== undefined;
 
-      const faturamento = closed.reduce(
-        (sum, os) => sum + calculateOSBreakdown(os).totalGeral,
-        0
+      const closed = closedOrdersInPeriod.filter((os) =>
+        getOSMechanics(os).includes(name)
       );
-      const maoDeObra = closed.reduce(
-        (sum, os) => sum + calculateOSBreakdown(os).totalServicos,
-        0
-      );
-      const comissao = (maoDeObra * commissionRate) / 100;
+      const open = openOrders.filter((os) => getOSMechanics(os).includes(name));
+
+      let maoDeObra = 0;
+      let servicosCount = 0;
+      for (const os of closedOrdersInPeriod) {
+        for (const s of os.servicos) {
+          if (getServiceMechanic(s, os.mecanico) === name) {
+            maoDeObra += s.valor;
+            servicosCount += 1;
+          }
+        }
+      }
+
+      const partsAndDiscounts = closedOrdersInPeriod
+        .filter((os) => os.mecanico === name)
+        .reduce((sum, os) => {
+          const { totalPecas, desconto } = calculateOSBreakdown(os);
+          return sum + (totalPecas - desconto);
+        }, 0);
+
+      const faturamento = Math.max(0, maoDeObra + partsAndDiscounts);
+      const comissao = (maoDeObra * effectiveRate) / 100;
 
       return {
         name,
         closedCount: closed.length,
         openCount: open.length,
+        servicosCount,
         faturamento,
         maoDeObra,
+        effectiveRate,
+        hasCustomRate,
         comissao,
       };
     });
 
-    rows.sort((a, b) => b.faturamento - a.faturamento || b.openCount - a.openCount);
+    rows.sort(
+      (a, b) =>
+        b.faturamento - a.faturamento ||
+        b.maoDeObra - a.maoDeObra ||
+        b.openCount - a.openCount
+    );
     const maxRevenue = Math.max(...rows.map((r) => r.faturamento), 1);
     const totalComissoes = rows.reduce((sum, r) => sum + r.comissao, 0);
     return { rows, maxRevenue, totalComissoes };
-  }, [closedOrdersInPeriod, openOrders, serviceOrders, commissionRate]);
+  }, [mechanics, closedOrdersInPeriod, openOrders, serviceOrders, commissionRate]);
 
   // Chart range: empty limits fall back to the earliest entry / today
   const chartRange = useMemo(() => {
@@ -635,12 +670,22 @@ export function DashboardView({
                 Desempenho e Comissões por Mecânico
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
-                Comissão calculada sobre a mão de obra das OS fechadas no período ({rangeNote})
+                Comissão calculada por serviço executado nas OS fechadas no período ({rangeNote})
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-3 self-start sm:self-auto">
+          <div className="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+            {onManageMechanics && (
+              <button
+                type="button"
+                onClick={onManageMechanics}
+                className="text-xs font-medium text-blue-600 hover:text-blue-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0"
+              >
+                Gerenciar mecânicos
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            )}
             <label className="flex items-center gap-2 text-xs text-slate-600">
               <span>Comissão M.O:</span>
               <div className="relative flex items-center">
@@ -674,6 +719,26 @@ export function DashboardView({
           </div>
         </div>
 
+        {mechanicPerformance.rows.length === 0 ? (
+          <div className="p-8 text-center">
+            <Wrench className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <p className="text-sm font-medium text-slate-700">
+              Nenhum mecânico cadastrado ainda
+            </p>
+            <p className="text-xs text-slate-500 mt-1">
+              Cadastre a equipe técnica para acompanhar o desempenho e as comissões.
+            </p>
+            {onManageMechanics && (
+              <button
+                type="button"
+                onClick={onManageMechanics}
+                className="mt-3 px-3.5 py-1.5 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700"
+              >
+                Cadastrar mecânicos
+              </button>
+            )}
+          </div>
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -684,7 +749,7 @@ export function DashboardView({
                 <th className="py-3 px-4 text-right">Faturamento OS</th>
                 <th className="py-3 px-4 text-right">Mão de Obra</th>
                 <th className="py-3 px-6 text-right">
-                  Comissão ({commissionRate}%)
+                  Comissão (padrão {commissionRate}%)
                 </th>
               </tr>
             </thead>
@@ -723,10 +788,20 @@ export function DashboardView({
                       {formatBRL(m.faturamento)}
                     </td>
                     <td className="py-3.5 px-4 text-right font-mono text-slate-600 tabular-nums whitespace-nowrap">
-                      {formatBRL(m.maoDeObra)}
+                      <div>{formatBRL(m.maoDeObra)}</div>
+                      {m.servicosCount > 0 && (
+                        <div className="text-[11px] text-slate-400">
+                          {m.servicosCount} serviço(s)
+                        </div>
+                      )}
                     </td>
                     <td className="py-3.5 px-6 text-right font-mono font-semibold text-emerald-700 tabular-nums whitespace-nowrap">
-                      {formatBRL(m.comissao)}
+                      <div>{formatBRL(m.comissao)}</div>
+                      {m.hasCustomRate && (
+                        <div className="text-[11px] font-medium text-blue-600">
+                          {m.effectiveRate}% próprio
+                        </div>
+                      )}
                     </td>
                   </tr>
                 );
@@ -734,6 +809,7 @@ export function DashboardView({
             </tbody>
           </table>
         </div>
+        )}
       </div>
 
       {/* Quick Active Service Orders List */}
@@ -784,6 +860,7 @@ export function DashboardView({
                 {activeOrdersPreview.map((os) => {
                   const { client, vehicle } = findClientAndVehicle(os);
                   const { totalGeral } = calculateOSBreakdown(os);
+                  const osMechanics = getOSMechanics(os);
                   return (
                     <tr
                       key={os.id}
@@ -811,8 +888,20 @@ export function DashboardView({
                           </span>
                         </div>
                       </td>
-                      <td className="py-3.5 px-4 text-slate-600 whitespace-nowrap">
-                        {os.mecanico}
+                      <td
+                        className="py-3.5 px-4 text-slate-600 whitespace-nowrap"
+                        title={
+                          osMechanics.length > 1
+                            ? `Mecânicos: ${osMechanics.join(', ')}`
+                            : os.mecanico
+                        }
+                      >
+                        {osMechanics[0] ?? os.mecanico}
+                        {osMechanics.length > 1 && (
+                          <span className="ml-1.5 text-xs font-semibold text-blue-700">
+                            +{osMechanics.length - 1}
+                          </span>
+                        )}
                       </td>
                       <td className="py-3.5 px-4 whitespace-nowrap">
                         <OSStatusBadge status={os.status} />
