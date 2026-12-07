@@ -20,6 +20,7 @@ export const DATA_KEYS = {
   clients: 'gestorauto_data_clients_v2',
   mechanics: 'gestorauto_data_mechanics_v1',
   parts: 'gestorauto_data_parts_v2',
+  partCategories: 'gestorauto_data_part_categories_v1',
   orders: 'gestorauto_data_orders_v2',
   finance: 'gestorauto_data_finance_v2',
   cashClosings: 'gestorauto_data_cash_closings_v1',

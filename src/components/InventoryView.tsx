@@ -15,6 +15,32 @@ import {
 } from 'lucide-react';
 import { FinancialEntry, Part, RestockPayload } from '../types';
 import { PART_CATEGORIES } from '../data/mockData';
+import { DATA_KEYS, readData, writeData } from '../data/dataStore';
+
+const NEW_CATEGORY = '__nova_categoria__';
+
+/** Default categories + the ones the workshop created + any already in use. */
+function getPartCategories(parts: Part[]): string[] {
+  const saved = readData<string[]>(DATA_KEYS.partCategories, []);
+  const all = [...PART_CATEGORIES, ...saved, ...parts.map((p) => p.categoria)];
+  const seen = new Set<string>();
+  return all.filter((cat) => {
+    const key = cat.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Remembers a category created by the workshop for the next items. */
+function rememberPartCategory(categoria: string) {
+  const isDefault = PART_CATEGORIES.some(
+    (c) => c.toLowerCase() === categoria.toLowerCase()
+  );
+  const saved = readData<string[]>(DATA_KEYS.partCategories, []);
+  if (isDefault || saved.some((c) => c.toLowerCase() === categoria.toLowerCase())) return;
+  writeData(DATA_KEYS.partCategories, [...saved, categoria]);
+}
 import { formatBRL, formatNumberBR } from '../utils/format';
 import { StockLevelBadge } from './StatusBadge';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -368,6 +394,7 @@ export function InventoryView({
         <PartFormModal
           title="Cadastrar Novo Item"
           submitLabel="Salvar Item"
+          categories={getPartCategories(parts)}
           onClose={onCloseExternalNewModal}
           onSave={(partData) => {
             onAddPart(partData);
@@ -382,6 +409,7 @@ export function InventoryView({
           title="Editar Item do Estoque"
           submitLabel="Salvar Alterações"
           initialPart={editingPart}
+          categories={getPartCategories(parts)}
           onClose={() => setEditingPart(null)}
           onSave={(partData) => {
             onUpdatePart(editingPart.id, partData);
@@ -625,20 +653,39 @@ function PartFormModal({
   title,
   submitLabel,
   initialPart,
+  categories,
   onClose,
   onSave,
 }: {
   title: string;
   submitLabel: string;
   initialPart?: Part;
+  categories: string[];
   onClose: () => void;
   onSave: (part: Omit<Part, 'id'>) => void;
 }) {
   const [codigo, setCodigo] = useState(initialPart?.codigo ?? '');
   const [nome, setNome] = useState(initialPart?.nome ?? '');
   const [categoria, setCategoria] = useState(
-    initialPart?.categoria ?? PART_CATEGORIES[0]
+    initialPart?.categoria ?? categories[0] ?? ''
   );
+  const [categoryOptions, setCategoryOptions] = useState(categories);
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
+
+  const handleAddCategory = () => {
+    const name = newCategory.trim().replace(/\s+/g, ' ');
+    if (name.length < 2) {
+      setError('Informe o nome da nova categoria (pelo menos 2 letras).');
+      return;
+    }
+    const existing = categoryOptions.find((c) => c.toLowerCase() === name.toLowerCase());
+    if (!existing) setCategoryOptions((prev) => [...prev, name]);
+    setCategoria(existing ?? name);
+    setCreatingCategory(false);
+    setNewCategory('');
+    setError('');
+  };
   const [quantidade, setQuantidade] = useState(
     initialPart ? String(initialPart.quantidade) : '1'
   );
@@ -674,6 +721,14 @@ function PartFormModal({
       setError('Informe o código e o nome do item.');
       return;
     }
+    if (creatingCategory) {
+      setError('Clique em "Adicionar" para confirmar a nova categoria, ou cancele.');
+      return;
+    }
+    if (!categoria.trim()) {
+      setError('Escolha ou crie uma categoria para o item.');
+      return;
+    }
     if (isNaN(qtd) || qtd < 0 || isNaN(min) || min < 0) {
       setError('Informe quantidades válidas (0 ou maior).');
       return;
@@ -683,6 +738,7 @@ function PartFormModal({
       return;
     }
 
+    rememberPartCategory(categoria);
     onSave({
       codigo: codigo.trim().toUpperCase(),
       nome: nome.trim(),
@@ -734,17 +790,67 @@ function PartFormModal({
               <label className="block text-xs font-medium text-slate-700 mb-1">
                 Categoria *
               </label>
-              <select
-                value={categoria}
-                onChange={(e) => setCategoria(e.target.value)}
-                className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-              >
-                {PART_CATEGORIES.map((cat) => (
-                  <option key={cat} value={cat}>
-                    {cat}
-                  </option>
-                ))}
-              </select>
+              {creatingCategory ? (
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="text"
+                    autoFocus
+                    value={newCategory}
+                    onChange={(e) => setNewCategory(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddCategory();
+                      } else if (e.key === 'Escape') {
+                        e.preventDefault();
+                        setCreatingCategory(false);
+                        setNewCategory('');
+                      }
+                    }}
+                    maxLength={40}
+                    placeholder="Ex.: Arrefecimento"
+                    className="flex-1 min-w-0 px-3 py-2 text-sm border border-blue-600 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddCategory}
+                    className="px-3 py-2 text-xs font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 whitespace-nowrap"
+                  >
+                    Adicionar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreatingCategory(false);
+                      setNewCategory('');
+                    }}
+                    className="p-2 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+                    aria-label="Cancelar nova categoria"
+                    title="Cancelar"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                </div>
+              ) : (
+                <select
+                  value={categoria}
+                  onChange={(e) => {
+                    if (e.target.value === NEW_CATEGORY) {
+                      setCreatingCategory(true);
+                    } else {
+                      setCategoria(e.target.value);
+                    }
+                  }}
+                  className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                >
+                  {categoryOptions.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                  <option value={NEW_CATEGORY}>+ Nova categoria…</option>
+                </select>
+              )}
             </div>
           </div>
 
