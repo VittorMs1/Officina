@@ -17,7 +17,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 
-const REPO = 'VittorMs1/Officina';
+const REPO = 'nicolsss1/gestorauto-atualizacoes';
 const root = process.cwd();
 const { version } = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
 /** PowerShell may hand over UTF-8 text decoded as Latin-1 ("automÃ¡tico"). */

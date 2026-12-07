@@ -2,7 +2,7 @@
 
 Sistema de gestão para oficinas mecânicas, instalado no computador da oficina (Windows).
 Os dados ficam em um banco SQLite local e o programa se atualiza sozinho pelos
-*releases* deste repositório.
+*releases* do repositório público `gestorauto-atualizacoes`.
 
 ## Funcionalidades
 
@@ -113,8 +113,14 @@ memória na abertura e gravados em segundo plano. Para mudar o formato do banco,
    ```
    Os arquivos ficam em `release/vX.Y.Z/`: o instalador `.exe` e o `latest.json`.
 3. Faça commit e push do código.
-4. No GitHub, crie um release com a tag `vX.Y.Z`, anexe os **dois** arquivos e
-   deixe marcado **"Set as the latest release"**.
+4. No repositório **público** de versões
+   [`nicolsss1/gestorauto-atualizacoes`](https://github.com/nicolsss1/gestorauto-atualizacoes/releases/new),
+   crie um release com a tag `vX.Y.Z`, anexe os **dois** arquivos e deixe marcado
+   **"Set as the latest release"**.
+
+> O código-fonte fica neste repositório (privado). Os programas instalados não têm
+> acesso a ele, por isso os instaladores são publicados no repositório público, que
+> guarda **apenas** os releases.
 
 Os programas instalados encontram a nova versão ao abrir e oferecem a atualização
 (também há o botão *Verificar atualizações* em Configurações).
