@@ -111,6 +111,19 @@ export interface ServiceOrder {
   observacoesEntrada?: string;
   servicos: OSServiceItem[];
   pecas: OSPartItem[];
+  /** Fotos do veículo na entrada e do serviço (arquivos na pasta do programa). */
+  fotos?: OSPhoto[];
+}
+
+export type OSPhotoKind = 'entrada' | 'servico';
+
+export interface OSPhoto {
+  id: string;
+  /** Nome do arquivo na pasta de fotos (ex.: foto-1733580000000-ab12.jpg). */
+  arquivo: string;
+  tipo: OSPhotoKind;
+  legenda?: string;
+  criadoEm: string; // ISO datetime
 }
 
 export interface RestockPayload {

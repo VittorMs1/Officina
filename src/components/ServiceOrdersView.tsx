@@ -28,6 +28,7 @@ import {
   ServiceOrder,
   WorkshopProfile,
 } from '../types';
+import { OSPhotoGallery } from './OSPhotos';
 import {
   buildWhatsAppOSMessage,
   calculateOSBreakdown,
@@ -777,6 +778,12 @@ export function ServiceOrdersView({
                                   {os.observacoesEntrada && (
                                     <span>Obs.: {os.observacoesEntrada}</span>
                                   )}
+                                </div>
+                              )}
+
+                              {os.fotos && os.fotos.length > 0 && (
+                                <div className="pb-3 border-b border-slate-200/80">
+                                  <OSPhotoGallery fotos={os.fotos} />
                                 </div>
                               )}
 

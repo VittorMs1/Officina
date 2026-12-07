@@ -52,6 +52,7 @@ import {
   normalizePlate,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
+import { OSPhotoEditor, useOSPhotoDraft } from './OSPhotos';
 
 /* -------------------------------------------------------------------------- */
 /*                                NEW / EDIT OS MODAL                         */
@@ -155,6 +156,7 @@ export function NewOSModal({
   const [observacoesEntrada, setObservacoesEntrada] = useState(
     initialOS?.observacoesEntrada ?? ''
   );
+  const photoDraft = useOSPhotoDraft(initialOS?.fotos);
 
   // Serviços (mão de obra)
   const [servicos, setServicos] = useState<OSServiceItem[]>(
@@ -449,6 +451,11 @@ export function NewOSModal({
       return;
     }
 
+    if (photoDraft.busy) {
+      setError('Aguarde as fotos terminarem de salvar.');
+      return;
+    }
+
     const parsedKm = parseInt(kmEntrada, 10);
 
     const payload: Omit<ServiceOrder, 'id'> = {
@@ -473,6 +480,7 @@ export function NewOSModal({
         mecanico: getServiceMechanic(s, mecanico),
       })),
       pecas: pecasOS,
+      fotos: photoDraft.commit(),
     };
 
     if (initialOS && onUpdate) {
@@ -875,6 +883,8 @@ export function NewOSModal({
                 className="w-full px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
               />
             </div>
+
+            <OSPhotoEditor draft={photoDraft} />
           </div>
 
           {/* Problem Description */}

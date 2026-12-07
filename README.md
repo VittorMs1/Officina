@@ -88,6 +88,8 @@ scripts/release.mjs       # build assinado + latest.json para o release
   - um arquivo por dia, atualizado ao abrir, de hora em hora e ao fechar;
   - mantém os últimos 30 dias;
   - antes de qualquer restauração é salva uma cópia "antes de restaurar".
+- **Fotos das OS:** `%APPDATA%\br.com.gestorauto.desktop\fotos` (JPEG comprimido, ~1600 px).
+  O banco guarda só o nome do arquivo; as fotos **não** entram no backup `.json`.
 - **Backup manual:** Configurações → Dados do sistema → *Baixar backup* (`.json`).
   Qualquer backup, manual ou automático, pode ser restaurado pela mesma tela.
 

@@ -70,6 +70,7 @@ import {
   removeData,
   writeData,
 } from './data/dataStore';
+import { deletePhotoFiles } from './data/photos';
 
 interface NavItem {
   id: ModuleId;
@@ -403,6 +404,9 @@ export default function App() {
     const target = serviceOrders.find((os) => os.id === osId);
     if (!target || target.status === 'Fechada') return;
     setServiceOrders((prev) => prev.filter((os) => os.id !== osId));
+    if (target.fotos?.length && isDesktopApp()) {
+      void deletePhotoFiles(target.fotos.map((f) => f.arquivo));
+    }
     pushToast(
       `${target.numero} removida`,
       'Ordem de Serviço excluída da lista.',

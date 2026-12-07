@@ -1,4 +1,5 @@
 mod backups;
+mod photos;
 
 use tauri::Manager;
 use tauri_plugin_sql::{Migration, MigrationKind};
@@ -46,6 +47,9 @@ pub fn run() {
       backups::list_auto_backups,
       backups::read_auto_backup,
       backups::open_backups_folder,
+      photos::save_photo,
+      photos::read_photo,
+      photos::delete_photos,
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {
