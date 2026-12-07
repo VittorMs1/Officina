@@ -9,6 +9,9 @@ Os dados ficam em um banco SQLite local e o programa se atualiza sozinho pelos
 - **Ordens de serviço**: orçamento, checklist de entrada, previsão de entrega, fechamento
   com desconto, garantia e pagamento à vista ou parcelado; recibo para impressão e envio
   rápido para o WhatsApp; margem de lucro por OS.
+- **Fotos na OS**: fotos de entrada (estado do veículo) e do serviço, por arquivo, arrastando,
+  colando (Ctrl+V) ou pela webcam; legendas e visualização em tela cheia; **termo de entrada**
+  impresso com as fotos da vistoria e campo de assinatura do cliente.
 - **Estoque**: peças com custo, preço e estoque mínimo; baixa automática ao fechar OS;
   reposição integrada ao financeiro.
 - **Financeiro**: entradas, saídas, contas a pagar e receber, fechamento de caixa diário
@@ -69,13 +72,16 @@ src/
     dataStore.ts          # camada única de dados: cache em memória + backup/restauração
     sqliteBackend.ts      # motor SQLite (programa instalado)
     accounts.ts           # usuários, login e senhas (PBKDF2)
-    desktop.ts            # backups automáticos e fechamento seguro (só desktop)
+    desktop.ts            # backups automáticos, backup completo e fechamento seguro (só desktop)
+    photos.ts             # compressão e gravação das fotos das OS (só desktop)
     updater.ts            # verificação e instalação de atualizações (só desktop)
     mockData.ts           # dados de exemplo (apenas no modo navegador)
   utils/                  # formatação, previsão financeira, exportação Excel
 src-tauri/
   src/lib.rs              # plugins, migrações do banco e comandos
   src/backups.rs          # gravação, listagem e limpeza dos backups automáticos
+  src/photos.rs           # gravação, leitura e exclusão das fotos das OS
+  src/full_backup.rs      # backup completo (.zip com dados e fotos) e restauração
   tauri.conf.json         # janela, instalador e configuração de atualização
   capabilities/           # permissões da janela
 scripts/release.mjs       # build assinado + latest.json para o release
@@ -89,9 +95,12 @@ scripts/release.mjs       # build assinado + latest.json para o release
   - mantém os últimos 30 dias;
   - antes de qualquer restauração é salva uma cópia "antes de restaurar".
 - **Fotos das OS:** `%APPDATA%\br.com.gestorauto.desktop\fotos` (JPEG comprimido, ~1600 px).
-  O banco guarda só o nome do arquivo; as fotos **não** entram no backup `.json`.
-- **Backup manual:** Configurações → Dados do sistema → *Baixar backup* (`.json`).
-  Qualquer backup, manual ou automático, pode ser restaurado pela mesma tela.
+  O banco guarda só o nome do arquivo; as fotos **não** entram nos backups `.json`.
+- **Backup manual:** Configurações → Dados do sistema → *Baixar backup* (`.json`, só dados).
+- **Backup completo:** mesma tela → *Gerar backup completo*: um `.zip` na pasta Downloads
+  com os dados e todas as fotos. É o que deve ir para o pendrive.
+- Qualquer backup (`.json` manual ou automático, ou `.zip` completo) pode ser restaurado pela
+  mesma tela. Na restauração do `.zip`, fotos que já existem no computador são mantidas.
 
 Todo acesso a dados passa por `src/data/dataStore.ts`: os dados são carregados para a
 memória na abertura e gravados em segundo plano. Para mudar o formato do banco, crie uma

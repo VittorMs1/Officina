@@ -5,7 +5,9 @@ import {
   Check,
   Database,
   Download,
+  FileArchive,
   FolderOpen,
+  Loader2,
   ImagePlus,
   LucideIcon,
   Monitor,
@@ -46,6 +48,7 @@ import {
   readData,
   restoreBackup,
   summarizeBackup,
+  writeData,
 } from '../data/dataStore';
 
 export type SettingsSectionId =
@@ -905,6 +908,13 @@ function AutoBackupsCard({
   );
 }
 
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024)).toLocaleString('pt-BR')} KB`;
+  }
+  return `${(bytes / (1024 * 1024)).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} MB`;
+}
+
 function formatDateTimeBR(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
@@ -922,11 +932,37 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
   const [lastBackup, setLastBackup] = useState(() =>
     readData<string | null>(DATA_KEYS.lastBackup, null)
   );
-  const [pending, setPending] = useState<{ backup: BackupFile; summary: BackupSummary } | null>(
-    null
-  );
+  const [pending, setPending] = useState<{
+    backup: BackupFile;
+    summary: BackupSummary;
+    /** Full backup (.zip): its bytes, to copy the photos when confirmed. */
+    zip?: { bytes: Uint8Array; photos: number };
+  } | null>(null);
   const [restoreError, setRestoreError] = useState('');
   const [restoring, setRestoring] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [fullBackup, setFullBackup] = useState<{
+    running: boolean;
+    result?: { path: string; photos: number; sizeBytes: number };
+    error?: string;
+  }>({ running: false });
+
+  const handleFullBackup = async () => {
+    setFullBackup({ running: true });
+    try {
+      const desktop = await import('../data/desktop');
+      const result = await desktop.exportFullBackup();
+      writeData(DATA_KEYS.lastBackup, new Date().toISOString());
+      setLastBackup(new Date().toISOString());
+      setFullBackup({ running: false, result });
+      void desktop.revealFile(result.path).catch(() => undefined);
+    } catch (err) {
+      setFullBackup({
+        running: false,
+        error: typeof err === 'string' ? err : 'Não foi possível gerar o backup completo.',
+      });
+    }
+  };
 
   const daysSinceBackup = lastBackup
     ? Math.floor((Date.now() - new Date(lastBackup).getTime()) / 86_400_000)
@@ -939,11 +975,11 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
   };
 
   /** Validates backup text and opens the confirmation with its summary. */
-  const askToRestore = (text: string) => {
+  const askToRestore = (text: string, zip?: { bytes: Uint8Array; photos: number }) => {
     setRestoreError('');
     try {
       const backup = parseBackup(text);
-      setPending({ backup, summary: summarizeBackup(backup) });
+      setPending({ backup, summary: summarizeBackup(backup), zip });
     } catch (err) {
       setRestoreError(err instanceof Error ? err.message : 'Não foi possível ler o arquivo.');
     }
@@ -953,7 +989,26 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
     const file = e.target.files?.[0];
     e.target.value = ''; // allow picking the same file again
     if (!file) return;
-    askToRestore(await file.text());
+    if (!/\.zip$/i.test(file.name)) {
+      askToRestore(await file.text());
+      return;
+    }
+    if (!isDesktop) {
+      setRestoreError('O backup completo (.zip) só pode ser restaurado no programa instalado.');
+      return;
+    }
+    setReading(true);
+    setRestoreError('');
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const desktop = await import('../data/desktop');
+      const { data, photos } = await desktop.readFullBackup(bytes);
+      askToRestore(data, { bytes, photos });
+    } catch (err) {
+      setRestoreError(typeof err === 'string' ? err : 'Não foi possível ler o arquivo.');
+    } finally {
+      setReading(false);
+    }
   };
 
   const handleConfirmRestore = async () => {
@@ -964,6 +1019,7 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
         // Keep the current data apart so a wrong restore can be undone.
         const desktop = await import('../data/desktop');
         await desktop.saveSafetyBackup();
+        if (pending.zip) await desktop.restoreFullBackupPhotos(pending.zip.bytes);
       }
       await restoreBackup(pending.backup);
       window.location.reload();
@@ -1007,17 +1063,43 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
             </button>
           </SettingRow>
 
+          {isDesktop && (
+            <SettingRow
+              label="Backup completo (com fotos)"
+              help="Um arquivo .zip com todos os dados e as fotos das OS, salvo na pasta Downloads. Ideal para guardar no pendrive ou levar para outro computador."
+            >
+              <button
+                type="button"
+                onClick={handleFullBackup}
+                disabled={fullBackup.running}
+                className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-60 inline-flex items-center gap-1.5 whitespace-nowrap"
+              >
+                {fullBackup.running ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <FileArchive className="w-4 h-4" />
+                )}
+                {fullBackup.running ? 'Gerando…' : 'Gerar backup completo'}
+              </button>
+            </SettingRow>
+          )}
+
           <SettingRow
             label="Restaurar um backup"
-            help="Substitui todos os dados atuais pelos do arquivo. Antes de confirmar, você vê o que tem nele."
+            help={
+              isDesktop
+                ? 'Aceita o backup .json ou o backup completo .zip (com fotos). Substitui todos os dados atuais pelos do arquivo; antes de confirmar, você vê o que tem nele.'
+                : 'Substitui todos os dados atuais pelos do arquivo. Antes de confirmar, você vê o que tem nele.'
+            }
           >
             <label className="px-4 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50 inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer">
-              <Upload className="w-4 h-4" />
-              Escolher arquivo
+              {reading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+              {reading ? 'Lendo…' : 'Escolher arquivo'}
               <input
                 type="file"
-                accept=".json,application/json"
+                accept={isDesktop ? '.json,.zip,application/json,application/zip' : '.json,application/json'}
                 onChange={handleFile}
+                disabled={reading}
                 className="sr-only"
               />
             </label>
@@ -1032,6 +1114,36 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
                 ? 'Recomendado: faça o primeiro backup agora e repita pelo menos uma vez por semana.'
                 : `O último backup foi há ${daysSinceBackup} dias. Recomendado: pelo menos uma vez por semana.`}
             </span>
+          </div>
+        )}
+
+        {fullBackup.result && (
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-lg bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+            <span className="flex items-start gap-2 min-w-0">
+              <Check className="w-4 h-4 shrink-0 mt-0.5" />
+              <span className="break-all">
+                Backup completo salvo ({fullBackup.result.photos} fotos,{' '}
+                {formatFileSize(fullBackup.result.sizeBytes)}): {fullBackup.result.path}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                const path = fullBackup.result!.path;
+                void import('../data/desktop').then((d) => d.revealFile(path)).catch(() => undefined);
+              }}
+              className="px-2.5 py-1 font-semibold text-emerald-700 bg-surface border border-emerald-300 rounded-md hover:bg-emerald-100 inline-flex items-center gap-1 whitespace-nowrap"
+            >
+              <FolderOpen className="w-3.5 h-3.5" />
+              Mostrar na pasta
+            </button>
+          </div>
+        )}
+
+        {fullBackup.error && (
+          <div className="mt-4 flex items-start gap-2.5 p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-700">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{fullBackup.error}</span>
           </div>
         )}
 
@@ -1059,7 +1171,9 @@ function SystemSection({ onRequestResetDemo }: Pick<SettingsViewProps, 'onReques
             `Backup de ${formatDateTimeBR(pending.summary.criadoEm)}` +
             (pending.summary.oficina ? ` (${pending.summary.oficina})` : '') +
             `: ${pending.summary.ordens} OS, ${pending.summary.clientes} clientes, ` +
-            `${pending.summary.pecas} itens de estoque e ${pending.summary.lancamentos} lançamentos. ` +
+            `${pending.summary.pecas} itens de estoque e ${pending.summary.lancamentos} lançamentos` +
+            (pending.zip ? `, com ${pending.zip.photos} fotos` : '') +
+            '. ' +
             'Todos os dados atuais serão substituídos e você precisará entrar novamente. ' +
             (isDesktop
               ? 'Antes disso, o programa guarda uma cópia dos dados atuais em Backups automáticos (marcada "antes de restaurar").'

@@ -1,4 +1,5 @@
 mod backups;
+mod full_backup;
 mod photos;
 
 use tauri::Manager;
@@ -50,6 +51,10 @@ pub fn run() {
       photos::save_photo,
       photos::read_photo,
       photos::delete_photos,
+      full_backup::export_full_backup,
+      full_backup::read_full_backup,
+      full_backup::restore_full_backup_photos,
+      full_backup::reveal_file,
     ])
     .setup(|app| {
       if cfg!(debug_assertions) {

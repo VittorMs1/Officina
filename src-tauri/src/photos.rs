@@ -13,7 +13,7 @@ const EXTENSION: &str = ".jpg";
 /// Limite de segurança por foto (as comprimidas ficam em ~300 KB).
 const MAX_BYTES: usize = 15 * 1024 * 1024;
 
-fn photos_dir(app: &AppHandle) -> Result<PathBuf, String> {
+pub(crate) fn photos_dir(app: &AppHandle) -> Result<PathBuf, String> {
   let dir = app
     .path()
     .app_data_dir()
@@ -24,7 +24,7 @@ fn photos_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 
 /// Aceita só nomes gerados pelo próprio app (evita sair da pasta de fotos).
-fn validate_name(file_name: &str) -> Result<(), String> {
+pub(crate) fn validate_name(file_name: &str) -> Result<(), String> {
   let ok = file_name.starts_with(PREFIX)
     && file_name.ends_with(EXTENSION)
     && file_name.len() <= 80

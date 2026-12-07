@@ -101,3 +101,40 @@ export function startDesktopServices(): void {
     })
     .catch((error) => console.error(error));
 }
+
+/* -------------------------------------------------------------------------- */
+/*                          Full backup (data + photos)                       */
+/* -------------------------------------------------------------------------- */
+
+export interface FullBackupResult {
+  path: string;
+  photos: number;
+  sizeBytes: number;
+}
+
+/** Writes a .zip with the data and every OS photo to the Downloads folder. */
+export async function exportFullBackup(): Promise<FullBackupResult> {
+  await flushData();
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+  return invoke<FullBackupResult>('export_full_backup', {
+    fileName: `gestorauto-backup-completo-${getTodayISO()}-${hhmm}.zip`,
+    contents: JSON.stringify(createBackup()),
+  });
+}
+
+/** Reads a full-backup .zip without changing anything. */
+export async function readFullBackup(
+  bytes: Uint8Array
+): Promise<{ data: string; photos: number }> {
+  return invoke('read_full_backup', bytes);
+}
+
+/** Copies the .zip's photos into the photos folder (existing ones are kept). */
+export function restoreFullBackupPhotos(bytes: Uint8Array): Promise<number> {
+  return invoke<number>('restore_full_backup_photos', bytes);
+}
+
+export function revealFile(path: string): Promise<void> {
+  return invoke<void>('reveal_file', { path });
+}

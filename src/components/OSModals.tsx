@@ -52,7 +52,8 @@ import {
   normalizePlate,
 } from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
-import { OSPhotoEditor, useOSPhotoDraft } from './OSPhotos';
+import { OSPhotoEditor, PrintPhotoGrid, useOSPhotoDraft } from './OSPhotos';
+import { isDesktopApp } from '../data/dataStore';
 
 /* -------------------------------------------------------------------------- */
 /*                                NEW / EDIT OS MODAL                         */
@@ -1690,6 +1691,191 @@ export function CloseOSModal({
   );
 }
 
+/** Workshop header + client and vehicle details, shared by the printed documents. */
+function DocumentHeading({
+  os,
+  client,
+  workshop,
+  title,
+}: {
+  os: ServiceOrder;
+  client?: Client;
+  workshop: WorkshopProfile;
+  title: string;
+}) {
+  const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
+  const osMechanics = getOSMechanics(os);
+  return (
+    <>
+      {/* Header: the workshop's own details (Dados da Oficina) */}
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
+        <div className="flex items-center gap-3 min-w-0">
+          {workshop.logo && (
+            <img
+              src={workshop.logo}
+              alt={workshop.nome}
+              className="w-16 h-16 object-contain shrink-0"
+            />
+          )}
+          <div className="min-w-0">
+            {workshop.nome && (
+              <h1 className="text-lg font-bold font-display tracking-tight text-slate-900">
+                {workshop.nome}
+              </h1>
+            )}
+            <div className="text-xs text-slate-500 leading-relaxed mt-0.5">
+              {workshop.endereco && <p>{workshop.endereco}</p>}
+              {workshop.cnpj && <p>CNPJ: {workshop.cnpj}</p>}
+              {workshop.telefone && <p>Tel./WhatsApp: {workshop.telefone}</p>}
+              {workshop.email && <p className="break-all">{workshop.email}</p>}
+            </div>
+          </div>
+        </div>
+
+        <div className="sm:text-right">
+          <div className="text-xs text-slate-500">
+            {title}
+          </div>
+          <div className="text-xl font-bold font-mono text-blue-700 tabular-nums mt-0.5">
+            {os.numero}
+          </div>
+          <div className="mt-1.5">
+            <OSStatusBadge status={os.status} />
+          </div>
+        </div>
+      </div>
+
+      {/* Client & Vehicle Info */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
+        <div>
+          <h3 className="text-xs font-semibold text-slate-500 mb-1.5">
+            Dados do Cliente
+          </h3>
+          <p className="font-semibold text-slate-900">
+            {client?.nome ?? '—'}
+          </p>
+          <p className="text-xs text-slate-600 mt-0.5 font-mono tabular-nums">
+            CPF/CNPJ: {client?.documento ?? '—'}
+          </p>
+          <p className="text-xs text-slate-600 mt-0.5">
+            Contato: {client?.telefone ?? '—'}
+          </p>
+        </div>
+
+        <div>
+          <h3 className="text-xs font-semibold text-slate-500 mb-1.5">
+            Dados do Veículo
+          </h3>
+          <p className="font-semibold text-slate-900">
+            {vehicle
+              ? `${vehicle.marca} ${vehicle.modelo} (${vehicle.ano})`
+              : '—'}
+          </p>
+          <p className="text-xs text-slate-600 mt-0.5 font-mono tabular-nums">
+            Placa: {vehicle?.placa ?? '—'} · KM:{' '}
+            {os.kmEntrada !== undefined
+              ? `${formatNumberBR(os.kmEntrada)} km`
+              : vehicle
+                ? `${formatNumberBR(vehicle.kmAtual)} km`
+                : '—'}
+          </p>
+          <p className="text-xs text-slate-600 mt-0.5">
+            {osMechanics.length > 1
+              ? `Mecânicos: ${osMechanics.join(', ')}`
+              : `Mecânico: ${os.mecanico}`}
+            {os.nivelCombustivel
+              ? ` · Combustível: ${os.nivelCombustivel}`
+              : ''}
+          </p>
+        </div>
+      </div>
+    </>
+  );
+}
+
+/** "Termo de entrada": what the customer signs when leaving the vehicle. */
+function EntryTermBody({
+  os,
+  client,
+  workshop,
+}: {
+  os: ServiceOrder;
+  client?: Client;
+  workshop: WorkshopProfile;
+}) {
+  const entryPhotos = (os.fotos ?? []).filter((f) => f.tipo === 'entrada');
+  const showPhotos = isDesktopApp() && entryPhotos.length > 0;
+  const workshopName = workshop.nome?.trim();
+  return (
+    <>
+      <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs space-y-2">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
+          <span>
+            Entrada:{' '}
+            <strong className="font-mono text-slate-900 tabular-nums">
+              {formatDateBR(os.dataAbertura)}
+            </strong>
+          </span>
+          <span>
+            KM:{' '}
+            <strong className="font-mono text-slate-900 tabular-nums">
+              {os.kmEntrada !== undefined ? `${formatNumberBR(os.kmEntrada)} km` : '—'}
+            </strong>
+          </span>
+          <span>
+            Combustível:{' '}
+            <strong className="text-slate-900">{os.nivelCombustivel ?? '—'}</strong>
+          </span>
+          {os.dataPrevisaoEntrega && (
+            <span>
+              Previsão de entrega:{' '}
+              <strong className="font-mono text-slate-900 tabular-nums">
+                {formatDateBR(os.dataPrevisaoEntrega)}
+              </strong>
+            </span>
+          )}
+        </div>
+        <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
+          <span className="font-semibold text-slate-900">Relato do cliente: </span>
+          {os.descricaoProblema}
+        </div>
+        <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
+          <span className="font-semibold text-slate-900">
+            Vistoria (lataria, pertences, observações):{' '}
+          </span>
+          {os.observacoesEntrada || 'Nenhuma observação registrada.'}
+        </div>
+      </div>
+
+      {showPhotos ? (
+        <PrintPhotoGrid fotos={entryPhotos} title="Fotos da vistoria de entrada" />
+      ) : (
+        <p className="text-xs text-slate-500">Nenhuma foto registrada na entrada.</p>
+      )}
+
+      <p className="text-xs text-slate-700 leading-relaxed text-justify">
+        Declaro que entreguei o veículo acima à oficina{workshopName ? ` ${workshopName}` : ''} nas condições descritas
+        neste termo{showPhotos ? ' e registradas nas fotos' : ''}, e autorizo a avaliação
+        e a elaboração do orçamento. Serviços e peças só serão executados após a minha
+        aprovação. Objetos de valor não listados na vistoria são de responsabilidade do
+        proprietário.
+      </p>
+
+      <div className="pt-10 grid grid-cols-2 gap-8 text-center text-xs text-slate-500 break-inside-avoid">
+        <div className="border-t border-slate-300 pt-2">
+          Assinatura do Cliente ({client?.nome ?? 'Cliente'})
+        </div>
+        <div className="border-t border-slate-300 pt-2">
+          Recebido por{workshopName ? ` (${workshopName})` : ' (oficina)'}
+        </div>
+      </div>
+      <p className="text-xs text-slate-500 text-right">
+        Data: ____/____/________ &nbsp; Hora: ____:____
+      </p>
+    </>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /*                            OS RECEIPT / PRINT MODAL                        */
 /* -------------------------------------------------------------------------- */
@@ -1702,7 +1888,11 @@ interface ReceiptModalProps {
   onCopiedWhatsApp?: (osNumber: string) => void;
   /** Opens "Dados da Oficina" when the receipt header is still empty. */
   onEditWorkshop?: () => void;
+  /** Which document opens first. */
+  initialDocument?: ReceiptDocument;
 }
+
+export type ReceiptDocument = 'recibo' | 'entrada';
 
 export function ReceiptModal({
   os,
@@ -1711,12 +1901,14 @@ export function ReceiptModal({
   onClose,
   onCopiedWhatsApp,
   onEditWorkshop,
+  initialDocument = 'recibo',
 }: ReceiptModalProps) {
   const [copied, setCopied] = useState(false);
-  const vehicle = client?.veiculos.find((v) => v.id === os.veiculoId);
+  const [doc, setDoc] = useState<ReceiptDocument>(initialDocument);
+  const hasPhotos = isDesktopApp() && (os.fotos?.length ?? 0) > 0;
+  const [includePhotos, setIncludePhotos] = useState(false);
   const { totalServicos, totalPecas, desconto, totalGeral } =
     calculateOSBreakdown(os);
-  const osMechanics = getOSMechanics(os);
 
   const handleCopyWhatsApp = async () => {
     const message = buildWhatsAppOSMessage(os, client, workshop);
@@ -1731,10 +1923,39 @@ export function ReceiptModal({
       <div className="theme-original bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-2xl max-h-[92vh] flex flex-col overflow-hidden print-only-container">
         {/* Modal toolbar (hidden on print) */}
         <div className="no-print px-6 py-3.5 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3">
-          <span className="text-sm font-semibold text-slate-800">
-            Resumo da Ordem de Serviço
-          </span>
+          <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-lg text-xs font-medium">
+            {(
+              [
+                ['recibo', os.status === 'Fechada' ? 'Recibo' : os.status === 'Orçamento' ? 'Orçamento' : 'Ordem de Serviço'],
+                ['entrada', 'Termo de entrada'],
+              ] as Array<[ReceiptDocument, string]>
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setDoc(id)}
+                className={`px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                  doc === id
+                    ? 'bg-surface text-slate-900 shadow-sm'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <div className="flex items-center gap-2">
+            {doc === 'recibo' && hasPhotos && (
+              <label className="flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer select-none whitespace-nowrap mr-1">
+                <input
+                  type="checkbox"
+                  checked={includePhotos}
+                  onChange={(e) => setIncludePhotos(e.target.checked)}
+                  className="rounded border-slate-300"
+                />
+                Incluir fotos
+              </label>
+            )}
             <button
               type="button"
               onClick={handleCopyWhatsApp}
@@ -1762,7 +1983,7 @@ export function ReceiptModal({
               className="px-3.5 py-1.5 text-xs font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
             >
               <Printer className="w-3.5 h-3.5" />
-              Imprimir Recibo
+              Imprimir
             </button>
             <button
               type="button"
@@ -1795,281 +2016,219 @@ export function ReceiptModal({
             </div>
           )}
 
-          {/* Header: the workshop's own details (Dados da Oficina) */}
-          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-slate-200 pb-5">
-            <div className="flex items-center gap-3 min-w-0">
-              {workshop.logo && (
-                <img
-                  src={workshop.logo}
-                  alt={workshop.nome}
-                  className="w-16 h-16 object-contain shrink-0"
-                />
-              )}
-              <div className="min-w-0">
-                {workshop.nome && (
-                  <h1 className="text-lg font-bold font-display tracking-tight text-slate-900">
-                    {workshop.nome}
-                  </h1>
-                )}
-                <div className="text-xs text-slate-500 leading-relaxed mt-0.5">
-                  {workshop.endereco && <p>{workshop.endereco}</p>}
-                  {workshop.cnpj && <p>CNPJ: {workshop.cnpj}</p>}
-                  {workshop.telefone && <p>Tel./WhatsApp: {workshop.telefone}</p>}
-                  {workshop.email && <p className="break-all">{workshop.email}</p>}
-                </div>
-              </div>
-            </div>
-
-            <div className="sm:text-right">
-              <div className="text-xs text-slate-500">
-                {os.status === 'Fechada'
+          <DocumentHeading
+            os={os}
+            client={client}
+            workshop={workshop}
+            title={
+              doc === 'entrada'
+                ? 'TERMO DE ENTRADA DO VEÍCULO'
+                : os.status === 'Fechada'
                   ? 'RECIBO DE SERVIÇOS'
                   : os.status === 'Orçamento'
                     ? 'ORÇAMENTO PARA APROVAÇÃO'
-                    : 'ORDEM DE SERVIÇO'}
-              </div>
-              <div className="text-xl font-bold font-mono text-blue-700 tabular-nums mt-0.5">
-                {os.numero}
-              </div>
-              <div className="mt-1.5">
-                <OSStatusBadge status={os.status} />
-              </div>
-            </div>
-          </div>
+                    : 'ORDEM DE SERVIÇO'
+            }
+          />
 
-          {/* Client & Vehicle Info */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
-            <div>
-              <h3 className="text-xs font-semibold text-slate-500 mb-1.5">
-                Dados do Cliente
-              </h3>
-              <p className="font-semibold text-slate-900">
-                {client?.nome ?? '—'}
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5 font-mono tabular-nums">
-                CPF/CNPJ: {client?.documento ?? '—'}
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Contato: {client?.telefone ?? '—'}
-              </p>
-            </div>
-
-            <div>
-              <h3 className="text-xs font-semibold text-slate-500 mb-1.5">
-                Dados do Veículo
-              </h3>
-              <p className="font-semibold text-slate-900">
-                {vehicle
-                  ? `${vehicle.marca} ${vehicle.modelo} (${vehicle.ano})`
-                  : '—'}
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5 font-mono tabular-nums">
-                Placa: {vehicle?.placa ?? '—'} · KM:{' '}
-                {os.kmEntrada !== undefined
-                  ? `${formatNumberBR(os.kmEntrada)} km`
-                  : vehicle
-                    ? `${formatNumberBR(vehicle.kmAtual)} km`
-                    : '—'}
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {osMechanics.length > 1
-                  ? `Mecânicos: ${osMechanics.join(', ')}`
-                  : `Mecânico: ${os.mecanico}`}
-                {os.nivelCombustivel
-                  ? ` · Combustível: ${os.nivelCombustivel}`
-                  : ''}
-              </p>
-            </div>
-          </div>
-
-          {/* Dates, Checklist & Problem */}
-          <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs space-y-2">
-            <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
-              <span>
-                Abertura:{' '}
-                <strong className="font-mono text-slate-900 tabular-nums">
-                  {formatDateBR(os.dataAbertura)}
-                </strong>
-              </span>
-              {os.dataPrevisaoEntrega && os.status !== 'Fechada' && (
+          {doc === 'entrada' ? (
+            <EntryTermBody os={os} client={client} workshop={workshop} />
+          ) : (
+            <>
+            {/* Dates, Checklist & Problem */}
+            <div className="bg-slate-50 border border-slate-200 rounded-lg p-4 text-xs space-y-2">
+              <div className="flex flex-wrap gap-x-6 gap-y-1 text-slate-600">
                 <span>
-                  Previsão de Entrega:{' '}
+                  Abertura:{' '}
                   <strong className="font-mono text-slate-900 tabular-nums">
-                    {formatDateBR(os.dataPrevisaoEntrega)}
+                    {formatDateBR(os.dataAbertura)}
                   </strong>
                 </span>
-              )}
-              {os.dataFechamento && (
-                <span>
-                  Fechamento:{' '}
-                  <strong className="font-mono text-slate-900 tabular-nums">
-                    {formatDateBR(os.dataFechamento)}
-                  </strong>
-                </span>
-              )}
-              {os.formaPagamento && (
-                <span>
-                  Pagamento:{' '}
-                  <strong className="text-slate-900">
-                    {describePayment(os)}
-                  </strong>
-                </span>
-              )}
-            </div>
-            {os.pagamento && os.pagamento.parcelas.length > 0 && (
-              <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
-                <span className="font-semibold text-slate-900">Parcelas: </span>
-                {os.pagamento.parcelas.map((p, i) => (
-                  <span key={p.numero} className="font-mono tabular-nums">
-                    {i > 0 && ' · '}
-                    {p.numero}/{os.pagamento!.parcelas.length} {formatBRL(p.valor)} em{' '}
-                    {formatDateBR(p.vencimento)}
+                {os.dataPrevisaoEntrega && os.status !== 'Fechada' && (
+                  <span>
+                    Previsão de Entrega:{' '}
+                    <strong className="font-mono text-slate-900 tabular-nums">
+                      {formatDateBR(os.dataPrevisaoEntrega)}
+                    </strong>
                   </span>
-                ))}
+                )}
+                {os.dataFechamento && (
+                  <span>
+                    Fechamento:{' '}
+                    <strong className="font-mono text-slate-900 tabular-nums">
+                      {formatDateBR(os.dataFechamento)}
+                    </strong>
+                  </span>
+                )}
+                {os.formaPagamento && (
+                  <span>
+                    Pagamento:{' '}
+                    <strong className="text-slate-900">
+                      {describePayment(os)}
+                    </strong>
+                  </span>
+                )}
               </div>
-            )}
-            <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
-              <span className="font-semibold text-slate-900">
-                Relato / Diagnóstico:{' '}
-              </span>
-              {os.descricaoProblema}
-            </div>
-            {os.observacoesEntrada && (
+              {os.pagamento && os.pagamento.parcelas.length > 0 && (
+                <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
+                  <span className="font-semibold text-slate-900">Parcelas: </span>
+                  {os.pagamento.parcelas.map((p, i) => (
+                    <span key={p.numero} className="font-mono tabular-nums">
+                      {i > 0 && ' · '}
+                      {p.numero}/{os.pagamento!.parcelas.length} {formatBRL(p.valor)} em{' '}
+                      {formatDateBR(p.vencimento)}
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
                 <span className="font-semibold text-slate-900">
-                  Vistoria de Entrada:{' '}
+                  Relato / Diagnóstico:{' '}
                 </span>
-                {os.observacoesEntrada}
+                {os.descricaoProblema}
               </div>
-            )}
-          </div>
+              {os.observacoesEntrada && (
+                <div className="pt-1.5 border-t border-slate-200/80 text-slate-700">
+                  <span className="font-semibold text-slate-900">
+                    Vistoria de Entrada:{' '}
+                  </span>
+                  {os.observacoesEntrada}
+                </div>
+              )}
+            </div>
 
-          {/* Services Table */}
-          <div>
-            <h3 className="text-xs font-semibold text-slate-500 mb-2">
-              Serviços Executados (Mão de Obra)
-            </h3>
-            <table className="w-full text-sm border-collapse">
-              <thead>
-                <tr className="border-b border-slate-200 text-xs text-slate-500">
-                  <th className="py-2 text-left font-medium">Descrição</th>
-                  <th className="py-2 text-left font-medium">Mecânico</th>
-                  <th className="py-2 text-right font-medium">Valor</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {os.servicos.map((s) => (
-                  <tr key={s.id}>
-                    <td className="py-2 text-slate-800">{s.descricao}</td>
-                    <td className="py-2 text-xs text-slate-600 whitespace-nowrap pr-3">
-                      {getServiceMechanic(s, os.mecanico)}
-                    </td>
-                    <td className="py-2 text-right font-mono tabular-nums text-slate-900">
-                      {formatBRL(s.valor)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          {/* Parts Table */}
-          {os.pecas.length > 0 && (
+            {/* Services Table */}
             <div>
               <h3 className="text-xs font-semibold text-slate-500 mb-2">
-                Peças e Insumos Aplicados
+                Serviços Executados (Mão de Obra)
               </h3>
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 text-xs text-slate-500">
-                    <th className="py-2 text-left font-medium">Item</th>
-                    <th className="py-2 text-right font-medium">Qtd.</th>
-                    <th className="py-2 text-right font-medium">Unitário</th>
-                    <th className="py-2 text-right font-medium">Subtotal</th>
+                    <th className="py-2 text-left font-medium">Descrição</th>
+                    <th className="py-2 text-left font-medium">Mecânico</th>
+                    <th className="py-2 text-right font-medium">Valor</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {os.pecas.map((p) => (
-                    <tr key={p.pecaId}>
-                      <td className="py-2 text-slate-800">
-                        <span>{p.nome}</span>
-                        <span className="ml-2 text-xs font-mono text-slate-400">
-                          {p.codigo}
-                        </span>
-                      </td>
-                      <td className="py-2 text-right font-mono tabular-nums text-slate-700">
-                        {p.quantidade}
-                      </td>
-                      <td className="py-2 text-right font-mono tabular-nums text-slate-700">
-                        {formatBRL(p.valorUnitario)}
+                  {os.servicos.map((s) => (
+                    <tr key={s.id}>
+                      <td className="py-2 text-slate-800">{s.descricao}</td>
+                      <td className="py-2 text-xs text-slate-600 whitespace-nowrap pr-3">
+                        {getServiceMechanic(s, os.mecanico)}
                       </td>
                       <td className="py-2 text-right font-mono tabular-nums text-slate-900">
-                        {formatBRL(p.quantidade * p.valorUnitario)}
+                        {formatBRL(s.valor)}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          )}
 
-          {/* Totals & Warranty */}
-          <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-            <div className="flex-1">
-              {os.garantiaDias && os.garantiaDias > 0 ? (
-                <div className="inline-flex items-start gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
-                  <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
-                  <div>
-                    <span className="font-semibold text-slate-900">
-                      Garantia de {os.garantiaDias} dias
-                    </span>
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      Válida para os serviços executados e peças aplicadas nesta OS.
-                    </p>
+            {/* Parts Table */}
+            {os.pecas.length > 0 && (
+              <div>
+                <h3 className="text-xs font-semibold text-slate-500 mb-2">
+                  Peças e Insumos Aplicados
+                </h3>
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-xs text-slate-500">
+                      <th className="py-2 text-left font-medium">Item</th>
+                      <th className="py-2 text-right font-medium">Qtd.</th>
+                      <th className="py-2 text-right font-medium">Unitário</th>
+                      <th className="py-2 text-right font-medium">Subtotal</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {os.pecas.map((p) => (
+                      <tr key={p.pecaId}>
+                        <td className="py-2 text-slate-800">
+                          <span>{p.nome}</span>
+                          <span className="ml-2 text-xs font-mono text-slate-400">
+                            {p.codigo}
+                          </span>
+                        </td>
+                        <td className="py-2 text-right font-mono tabular-nums text-slate-700">
+                          {p.quantidade}
+                        </td>
+                        <td className="py-2 text-right font-mono tabular-nums text-slate-700">
+                          {formatBRL(p.valorUnitario)}
+                        </td>
+                        <td className="py-2 text-right font-mono tabular-nums text-slate-900">
+                          {formatBRL(p.quantidade * p.valorUnitario)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {/* Totals & Warranty */}
+            <div className="border-t border-slate-200 pt-4 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="flex-1">
+                {os.garantiaDias && os.garantiaDias > 0 ? (
+                  <div className="inline-flex items-start gap-2 rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 text-xs text-slate-700">
+                    <ShieldCheck className="w-4 h-4 text-blue-600 shrink-0 mt-0.5" />
+                    <div>
+                      <span className="font-semibold text-slate-900">
+                        Garantia de {os.garantiaDias} dias
+                      </span>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Válida para os serviços executados e peças aplicadas nesta OS.
+                      </p>
+                    </div>
                   </div>
-                </div>
-              ) : null}
-            </div>
+                ) : null}
+              </div>
 
-            <div className="w-full sm:w-64 space-y-1.5 text-sm shrink-0">
-              <div className="flex justify-between text-slate-600">
-                <span>Subtotal Serviços</span>
-                <span className="font-mono tabular-nums">
-                  {formatBRL(totalServicos)}
-                </span>
-              </div>
-              <div className="flex justify-between text-slate-600">
-                <span>Subtotal Peças</span>
-                <span className="font-mono tabular-nums">
-                  {formatBRL(totalPecas)}
-                </span>
-              </div>
-              {desconto > 0 && (
-                <div className="flex justify-between text-red-600">
-                  <span>Desconto</span>
+              <div className="w-full sm:w-64 space-y-1.5 text-sm shrink-0">
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal Serviços</span>
                   <span className="font-mono tabular-nums">
-                    - {formatBRL(desconto)}
+                    {formatBRL(totalServicos)}
                   </span>
                 </div>
-              )}
-              <div className="flex justify-between items-center border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
-                <span>Total Geral</span>
-                <span className="font-mono tabular-nums text-blue-700">
-                  {formatBRL(totalGeral)}
-                </span>
+                <div className="flex justify-between text-slate-600">
+                  <span>Subtotal Peças</span>
+                  <span className="font-mono tabular-nums">
+                    {formatBRL(totalPecas)}
+                  </span>
+                </div>
+                {desconto > 0 && (
+                  <div className="flex justify-between text-red-600">
+                    <span>Desconto</span>
+                    <span className="font-mono tabular-nums">
+                      - {formatBRL(desconto)}
+                    </span>
+                  </div>
+                )}
+                <div className="flex justify-between items-center border-t border-slate-200 pt-2 text-base font-bold text-slate-900">
+                  <span>Total Geral</span>
+                  <span className="font-mono tabular-nums text-blue-700">
+                    {formatBRL(totalGeral)}
+                  </span>
+                </div>
               </div>
             </div>
-          </div>
 
-          {/* Signature Footer */}
-          <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs text-slate-500">
-            <div className="border-t border-slate-300 pt-2">
-              Assinatura do Responsável Técnico
+            {includePhotos && hasPhotos && (
+              <PrintPhotoGrid fotos={os.fotos!} title="Registro fotográfico" />
+            )}
+
+            {/* Signature Footer */}
+            <div className="pt-8 grid grid-cols-2 gap-8 text-center text-xs text-slate-500">
+              <div className="border-t border-slate-300 pt-2">
+                Assinatura do Responsável Técnico
+              </div>
+              <div className="border-t border-slate-300 pt-2">
+                Assinatura do Cliente ({client?.nome.split(' ')[0] ?? 'Cliente'})
+              </div>
             </div>
-            <div className="border-t border-slate-300 pt-2">
-              Assinatura do Cliente ({client?.nome.split(' ')[0] ?? 'Cliente'})
-            </div>
-          </div>
+            </>
+          )}
         </div>
       </div>
     </div>

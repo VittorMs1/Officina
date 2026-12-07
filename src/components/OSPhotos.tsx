@@ -289,13 +289,230 @@ function PhotoLightbox({
 }
 
 /* -------------------------------------------------------------------------- */
+/*                                Webcam capture                              */
+/* -------------------------------------------------------------------------- */
+
+/** True when the computer has at least one camera (checked once). */
+let cameraCheck: Promise<boolean> | null = null;
+function hasCamera(): Promise<boolean> {
+  if (!cameraCheck) {
+    cameraCheck = navigator.mediaDevices?.enumerateDevices
+      ? navigator.mediaDevices
+          .enumerateDevices()
+          .then((list) => list.some((d) => d.kind === 'videoinput'))
+          .catch(() => false)
+      : Promise.resolve(false);
+  }
+  return cameraCheck;
+}
+
+function cameraErrorMessage(err: unknown): string {
+  const name = err instanceof DOMException ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') {
+    return 'O acesso à câmera foi negado. Feche esta janela e tente de novo, permitindo o uso da câmera.';
+  }
+  if (name === 'NotFoundError' || name === 'OverconstrainedError') {
+    return 'Nenhuma câmera encontrada neste computador.';
+  }
+  if (name === 'NotReadableError') {
+    return 'A câmera está sendo usada por outro programa (ex.: Teams, WhatsApp). Feche-o e tente de novo.';
+  }
+  return 'Não foi possível abrir a câmera.';
+}
+
+function CameraCapture({
+  title,
+  onCapture,
+  onClose,
+}: {
+  title: string;
+  onCapture: (file: File) => void;
+  onClose: () => void;
+}) {
+  const videoRef = useRef<HTMLVideoElement>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+  /** Camera asked for (empty = system default). */
+  const [deviceId, setDeviceId] = useState('');
+  /** Camera actually showing, for the selector. */
+  const [currentId, setCurrentId] = useState('');
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState('');
+  const [taken, setTaken] = useState(0);
+  const [flash, setFlash] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setReady(false);
+    setError('');
+    navigator.mediaDevices
+      .getUserMedia({
+        video: {
+          ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
+        audio: false,
+      })
+      .then(async (stream) => {
+        if (!alive) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play().catch(() => undefined);
+        }
+        setReady(true);
+        const list = await navigator.mediaDevices.enumerateDevices();
+        if (alive) setDevices(list.filter((d) => d.kind === 'videoinput'));
+        if (alive) setCurrentId(stream.getVideoTracks()[0]?.getSettings().deviceId ?? '');
+      })
+      .catch((err) => alive && setError(cameraErrorMessage(err)));
+    return () => {
+      alive = false;
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    };
+  }, [deviceId]);
+
+  const capture = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || !ready || !video.videoWidth) return;
+    const canvas = document.createElement('canvas');
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    canvas.getContext('2d')?.drawImage(video, 0, 0);
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) return;
+        onCapture(new File([blob], `camera-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+        setTaken((n) => n + 1);
+        setFlash(true);
+        window.setTimeout(() => setFlash(false), 150);
+      },
+      'image/jpeg',
+      0.92
+    );
+  }, [onCapture, ready]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      } else if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        capture();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [capture, onClose]);
+
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 p-4">
+      <div className="bg-surface rounded-xl shadow-xl w-full max-w-3xl overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-200 flex items-center justify-between gap-3">
+          <div className="text-sm font-semibold text-slate-900 flex items-center gap-2">
+            <Camera className="w-4 h-4 text-blue-600" />
+            {title}
+          </div>
+          <div className="flex items-center gap-2">
+            {devices.length > 1 && (
+              <select
+                value={currentId}
+                onChange={(e) => setDeviceId(e.target.value)}
+                className="max-w-[14rem] px-2 py-1 text-xs bg-surface border border-slate-300 rounded-md"
+              >
+                {devices.map((d, i) => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || `Câmera ${i + 1}`}
+                  </option>
+                ))}
+              </select>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg hover:bg-slate-100"
+              aria-label="Fechar câmera"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
+        </div>
+
+        <div className="relative bg-black aspect-video flex items-center justify-center">
+          {error ? (
+            <div className="text-white/80 text-sm text-center px-8 flex flex-col items-center gap-2">
+              <ImageOff className="w-8 h-8" />
+              {error}
+            </div>
+          ) : (
+            <>
+              <video
+                ref={videoRef}
+                muted
+                playsInline
+                className="w-full h-full object-contain"
+              />
+              {!ready && <Loader2 className="absolute w-6 h-6 text-white/70 animate-spin" />}
+              {flash && <div className="absolute inset-0 bg-white/70" />}
+            </>
+          )}
+        </div>
+
+        <div className="px-5 py-3 flex items-center justify-between gap-3">
+          <span className="text-xs text-slate-500">
+            {taken > 0
+              ? `${taken} foto${taken > 1 ? 's' : ''} adicionada${taken > 1 ? 's' : ''} à OS`
+              : 'Espaço ou Enter também tiram a foto.'}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-surface border border-slate-300 rounded-lg hover:bg-slate-50"
+            >
+              {taken > 0 ? 'Concluir' : 'Cancelar'}
+            </button>
+            <button
+              type="button"
+              onClick={capture}
+              disabled={!ready || Boolean(error)}
+              className="px-4 py-2 text-sm font-semibold text-white bg-blue-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+            >
+              <Camera className="w-4 h-4" />
+              Tirar foto
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
+/* -------------------------------------------------------------------------- */
 /*                                Editor (modal)                              */
 /* -------------------------------------------------------------------------- */
 
 export function OSPhotoEditor({ draft }: { draft: OSPhotoDraft }) {
   const [pasteTarget, setPasteTarget] = useState<OSPhotoKind>('entrada');
   const [viewing, setViewing] = useState<number | null>(null);
+  const [cameraFor, setCameraFor] = useState<OSPhotoKind | null>(null);
+  const [cameraAvailable, setCameraAvailable] = useState(false);
   const { add } = draft;
+
+  useEffect(() => {
+    let alive = true;
+    void hasCamera().then((ok) => alive && setCameraAvailable(ok));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Ctrl+V com uma imagem copiada (ex.: do WhatsApp Web) adiciona a foto.
   useEffect(() => {
@@ -329,6 +546,7 @@ export function OSPhotoEditor({ draft }: { draft: OSPhotoDraft }) {
           isPasteTarget={pasteTarget === tipo}
           onActivate={() => setPasteTarget(tipo)}
           onOpen={(photo) => setViewing(draft.fotos.indexOf(photo))}
+          onCamera={cameraAvailable ? () => setCameraFor(tipo) : undefined}
         />
       ))}
 
@@ -342,6 +560,14 @@ export function OSPhotoEditor({ draft }: { draft: OSPhotoDraft }) {
           )}
           {draft.error && <span className="text-red-600">{draft.error}</span>}
         </div>
+      )}
+
+      {cameraFor && (
+        <CameraCapture
+          title={`${KIND_INFO[cameraFor].title} · câmera`}
+          onCapture={(file) => void add([file], cameraFor)}
+          onClose={() => setCameraFor(null)}
+        />
       )}
 
       {viewing !== null && viewing >= 0 && (
@@ -361,12 +587,14 @@ function PhotoGroupEditor({
   isPasteTarget,
   onActivate,
   onOpen,
+  onCamera,
 }: {
   tipo: OSPhotoKind;
   draft: OSPhotoDraft;
   isPasteTarget: boolean;
   onActivate: () => void;
   onOpen: (photo: OSPhoto) => void;
+  onCamera?: () => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -453,6 +681,16 @@ function PhotoGroupEditor({
           <ImagePlus className="w-5 h-5" />
           Adicionar fotos
         </button>
+        {onCamera && (
+          <button
+            type="button"
+            onClick={onCamera}
+            className="w-28 h-28 rounded-lg border-2 border-dashed border-slate-300 text-slate-500 hover:border-blue-500 hover:text-blue-600 flex flex-col items-center justify-center gap-1.5 text-[11px] transition-colors"
+          >
+            <Camera className="w-5 h-5" />
+            Usar câmera
+          </button>
+        )}
         <input
           ref={inputRef}
           type="file"
@@ -514,6 +752,46 @@ export function OSPhotoGallery({ fotos }: { fotos: OSPhoto[] | undefined }) {
       {viewing !== null && (
         <PhotoLightbox photos={fotos} startIndex={viewing} onClose={() => setViewing(null)} />
       )}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                 Print layout                               */
+/* -------------------------------------------------------------------------- */
+
+/** Photos laid out for the printed receipt / entry term (3 per row). */
+export function PrintPhotoGrid({ fotos, title }: { fotos: OSPhoto[]; title: string }) {
+  if (fotos.length === 0) return null;
+  const groups = (['entrada', 'servico'] as OSPhotoKind[])
+    .map((tipo) => ({ tipo, items: fotos.filter((f) => f.tipo === tipo) }))
+    .filter((g) => g.items.length > 0);
+  return (
+    <div className="space-y-3">
+      <h3 className="text-xs font-semibold text-slate-500">{title}</h3>
+      {groups.map(({ tipo, items }) => (
+        <div key={tipo} className="space-y-1.5">
+          {groups.length > 1 && (
+            <div className="text-[11px] font-semibold text-slate-700">{KIND_INFO[tipo].title}</div>
+          )}
+          <div className="grid grid-cols-3 gap-3">
+            {items.map((photo) => (
+              <figure key={photo.id} className="break-inside-avoid">
+                <PhotoImage
+                  arquivo={photo.arquivo}
+                  alt={photo.legenda || KIND_INFO[tipo].title}
+                  className="w-full aspect-[4/3] rounded border border-slate-200"
+                />
+                {photo.legenda && (
+                  <figcaption className="mt-1 text-[10px] text-slate-600 leading-tight">
+                    {photo.legenda}
+                  </figcaption>
+                )}
+              </figure>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
