@@ -24,6 +24,7 @@ import {
   Part,
   RestockPayload,
   ServiceOrder,
+  ServicePreset,
   SystemPreferences,
   ToastMessage,
   Vehicle,
@@ -71,6 +72,7 @@ import {
   writeData,
 } from './data/dataStore';
 import { deletePhotoFiles } from './data/photos';
+import { DEFAULT_SERVICE_PRESETS } from './components/OSQuickTools';
 
 interface NavItem {
   id: ModuleId;
@@ -214,6 +216,9 @@ export default function App() {
   const [workshop, setWorkshop] = useState<WorkshopProfile>(() =>
     readData<WorkshopProfile>(DATA_KEYS.workshop, EMPTY_WORKSHOP)
   );
+  const [servicePresets, setServicePresets] = useState<ServicePreset[]>(() =>
+    readData<ServicePreset[]>(DATA_KEYS.servicePresets, DEFAULT_SERVICE_PRESETS)
+  );
   const [preferences, setPreferences] = useState<SystemPreferences>(() => ({
     ...DEFAULT_PREFERENCES,
     ...readData<Partial<SystemPreferences>>(DATA_KEYS.preferences, {}),
@@ -263,6 +268,10 @@ export default function App() {
   useEffect(() => {
     writeData(DATA_KEYS.preferences, preferences);
   }, [preferences]);
+
+  useEffect(() => {
+    writeData(DATA_KEYS.servicePresets, servicePresets);
+  }, [servicePresets]);
 
   // Global OS & module creation modals
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
@@ -1192,6 +1201,12 @@ export default function App() {
               onUpdateMechanic={handleUpdateMechanic}
               onToggleMechanicActive={handleToggleMechanicActive}
               onDeleteMechanic={handleDeleteMechanic}
+              servicePresets={servicePresets}
+              onChangeServicePresets={(next) => {
+                setServicePresets(next);
+                pushToast('Serviços rápidos salvos', 'Os botões da OS já foram atualizados.', 'success');
+              }}
+              parts={parts}
               commissionRate={commissionRate}
               onChangeCommissionRate={setCommissionRate}
               preferences={preferences}
@@ -1211,6 +1226,8 @@ export default function App() {
           clients={clients}
           mechanics={mechanics}
           parts={parts}
+          serviceOrders={serviceOrders}
+          servicePresets={servicePresets}
           nextNumber={nextOSNumber}
           initialOS={editingOS ?? undefined}
           onClose={() => {

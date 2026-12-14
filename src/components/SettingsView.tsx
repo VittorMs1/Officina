@@ -22,16 +22,20 @@ import {
   Users,
   Wallet,
   Wrench,
+  Zap,
 } from 'lucide-react';
 import {
   AuthUser,
   Mechanic,
+  Part,
   ServiceOrder,
+  ServicePreset,
   SystemPreferences,
   WorkshopProfile,
 } from '../types';
 import { UsersSection } from './UsersSection';
 import { MechanicsSection } from './MechanicsSection';
+import { ServicePresetsSection } from './ServicePresetsSection';
 import { formatBRL, formatDateBR, getTodayISO } from '../utils/format';
 import { getThemePref, setThemePref, subscribeTheme, ThemePref } from '../utils/theme';
 import { ForecastSettings } from '../utils/forecast';
@@ -54,6 +58,7 @@ import {
 export type SettingsSectionId =
   | 'oficina'
   | 'mecanicos'
+  | 'servicos'
   | 'usuarios'
   | 'aparencia'
   | 'operacao'
@@ -63,6 +68,7 @@ export type SettingsSectionId =
 const SECTIONS: Array<{ id: SettingsSectionId; label: string; hint: string; icon: LucideIcon }> = [
   { id: 'oficina', label: 'Oficina', hint: 'Nome, contato e logo', icon: Building2 },
   { id: 'mecanicos', label: 'Mecânicos', hint: 'Cadastro da equipe técnica', icon: Wrench },
+  { id: 'servicos', label: 'Serviços rápidos', hint: 'Serviços e peças em um clique', icon: Zap },
   { id: 'usuarios', label: 'Usuários', hint: 'Equipe e senhas', icon: Users },
   { id: 'aparencia', label: 'Aparência', hint: 'Tema claro ou escuro', icon: Palette },
   { id: 'operacao', label: 'Operação', hint: 'Comissão e garantia', icon: SlidersHorizontal },
@@ -79,6 +85,9 @@ interface SettingsViewProps {
   onUpdateMechanic: (id: string, data: Omit<Mechanic, 'id'>) => void;
   onToggleMechanicActive: (id: string) => void;
   onDeleteMechanic: (id: string) => void;
+  servicePresets: ServicePreset[];
+  onChangeServicePresets: (presets: ServicePreset[]) => void;
+  parts: Part[];
   commissionRate: number;
   onChangeCommissionRate: (rate: number) => void;
   preferences: SystemPreferences;
@@ -1280,6 +1289,13 @@ export function SettingsView(props: SettingsViewProps) {
             onUpdateMechanic={props.onUpdateMechanic}
             onToggleActive={props.onToggleMechanicActive}
             onDeleteMechanic={props.onDeleteMechanic}
+          />
+        )}
+        {section === 'servicos' && (
+          <ServicePresetsSection
+            presets={props.servicePresets}
+            parts={props.parts}
+            onChange={props.onChangeServicePresets}
           />
         )}
         {section === 'usuarios' && (

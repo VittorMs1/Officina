@@ -31,6 +31,7 @@ import {
   Part,
   PaymentMethod,
   ServiceOrder,
+  ServicePreset,
   Vehicle,
   WorkshopProfile,
 } from '../types';
@@ -54,6 +55,11 @@ import {
 import { OSStatusBadge } from './StatusBadge';
 import { OSPhotoEditor, PrintPhotoGrid, useOSPhotoDraft } from './OSPhotos';
 import { isDesktopApp } from '../data/dataStore';
+import {
+  ClientVehicleSearch,
+  PartSearch,
+  VehicleHistory,
+} from './OSQuickTools';
 
 /* -------------------------------------------------------------------------- */
 /*                                NEW / EDIT OS MODAL                         */
@@ -63,6 +69,10 @@ interface NewOSModalProps {
   clients: Client[];
   mechanics: Mechanic[];
   parts: Part[];
+  /** Todas as OS (para o histórico do veículo). */
+  serviceOrders: ServiceOrder[];
+  /** Serviços rápidos (Configurações → Serviços rápidos). */
+  servicePresets: ServicePreset[];
   nextNumber: string;
   initialOS?: ServiceOrder;
   onClose: () => void;
@@ -76,12 +86,10 @@ interface NewOSModalProps {
   onQuickAddMechanic?: (mechanic: Omit<Mechanic, 'id'>) => Mechanic;
 }
 
-const QUICK_SERVICES: Array<{ descricao: string; valor: number }> = [
-  { descricao: 'Troca de óleo e filtros', valor: 120 },
-  { descricao: 'Alinhamento e balanceamento', valor: 140 },
-  { descricao: 'Diagnóstico computadorizado (scanner)', valor: 90 },
-  { descricao: 'Revisão sistema de freios', valor: 180 },
-];
+/** Serviço inicial de uma OS nova; some sozinho se ainda não foi mexido. */
+const DEFAULT_SERVICE_ID = 's-init';
+
+type ItemsNotice = { where: 'historico' | 'servicos'; text: string; warnings: string[] };
 
 const FUEL_LEVELS: FuelLevel[] = ['Reserva', '1/4', '1/2', '3/4', 'Cheio'];
 
@@ -89,6 +97,8 @@ export function NewOSModal({
   clients,
   mechanics,
   parts,
+  serviceOrders,
+  servicePresets,
   nextNumber,
   initialOS,
   onClose,
@@ -165,7 +175,7 @@ export function NewOSModal({
       ? initialOS.servicos
       : [
           {
-            id: 's-init',
+            id: DEFAULT_SERVICE_ID,
             descricao: 'Diagnóstico e mão de obra geral',
             valor: 150,
           },
@@ -179,14 +189,29 @@ export function NewOSModal({
 
   // Peças selecionadas
   const [pecasOS, setPecasOS] = useState<OSPartItem[]>(initialOS?.pecas ?? []);
-  const [selectedPartId, setSelectedPartId] = useState(parts[0]?.id ?? '');
   const [partQty, setPartQty] = useState('1');
 
   const [error, setError] = useState('');
+  const [itemsNotice, setItemsNotice] = useState<ItemsNotice | null>(null);
 
   const selectedClient = useMemo(
     () => clients.find((c) => c.id === clienteId),
     [clients, clienteId]
+  );
+
+  // Visitas anteriores do veículo escolhido (a mais recente primeiro)
+  const vehicleHistory = useMemo(
+    () =>
+      veiculoId
+        ? serviceOrders
+            .filter((os) => os.veiculoId === veiculoId && os.id !== initialOS?.id)
+            .sort(
+              (a, b) =>
+                b.dataAbertura.localeCompare(a.dataAbertura) ||
+                b.numero.localeCompare(a.numero, 'pt-BR', { numeric: true })
+            )
+        : [],
+    [serviceOrders, veiculoId, initialOS?.id]
   );
 
   const availableMechanics = useMemo(
@@ -311,6 +336,7 @@ export function NewOSModal({
   };
 
   const handleClientChange = (newClientId: string) => {
+    setItemsNotice(null);
     setClienteId(newClientId);
     const cli = clients.find((c) => c.id === newClientId);
     const firstVei = cli?.veiculos[0];
@@ -321,6 +347,7 @@ export function NewOSModal({
   };
 
   const handleVehicleChange = (newVehicleId: string) => {
+    setItemsNotice(null);
     setVeiculoId(newVehicleId);
     const vei = selectedClient?.veiculos.find((v) => v.id === newVehicleId);
     if (vei) {
@@ -356,20 +383,102 @@ export function NewOSModal({
     setNovoValorServico('');
   };
 
-  const handleAddQuickService = (preset: {
-    descricao: string;
-    valor: number;
-  }) => {
+  /** Acrescenta serviços; o serviço inicial padrão sai se ainda não foi mexido. */
+  const appendServices = (items: Array<{ descricao: string; valor: number }>) => {
+    const stamp = Date.now();
+    setServicos((prev) => {
+      const base =
+        prev.length === 1 && prev[0].id === DEFAULT_SERVICE_ID ? [] : prev;
+      return [
+        ...base,
+        ...items.map((item, i) => ({
+          id: `srv-${stamp}-${i}-${Math.random().toString(36).slice(2, 5)}`,
+          descricao: item.descricao,
+          valor: item.valor,
+          mecanico: novoMecanicoServico || mecanico,
+        })),
+      ];
+    });
+  };
+
+  /**
+   * Acrescenta peças respeitando o estoque disponível. Devolve avisos do que
+   * não coube (sem estoque ou item excluído).
+   */
+  const appendParts = (
+    items: Array<{ pecaId: string; quantidade: number; nome?: string }>
+  ): string[] => {
+    const warnings: string[] = [];
+    const next = [...pecasOS];
+    items.forEach((item) => {
+      const part = parts.find((p) => p.id === item.pecaId);
+      if (!part) {
+        warnings.push(`${item.nome ?? 'Um item'}: não está mais cadastrado no estoque`);
+        return;
+      }
+      const index = next.findIndex((p) => p.pecaId === part.id);
+      const already = index >= 0 ? next[index].quantidade : 0;
+      const qty = Math.min(item.quantidade, Math.max(0, part.quantidade - already));
+      if (qty < item.quantidade) {
+        warnings.push(
+          qty === 0
+            ? `${part.nome}: sem estoque disponível`
+            : `${part.nome}: só ${qty} de ${item.quantidade} un. em estoque`
+        );
+      }
+      if (qty <= 0) return;
+      if (index >= 0) {
+        next[index] = { ...next[index], quantidade: already + qty };
+      } else {
+        next.push({
+          pecaId: part.id,
+          codigo: part.codigo,
+          nome: part.nome,
+          quantidade: qty,
+          valorUnitario: part.precoVenda,
+        });
+      }
+    });
+    setPecasOS(next);
+    return warnings;
+  };
+
+  const handleApplyPreset = (preset: ServicePreset) => {
     setError('');
-    setServicos((prev) => [
-      ...prev,
-      {
-        id: `srv-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
-        descricao: preset.descricao,
-        valor: preset.valor,
-        mecanico: novoMecanicoServico || mecanico,
-      },
-    ]);
+    appendServices([{ descricao: preset.descricao, valor: preset.valor }]);
+    const warnings = appendParts(preset.pecas);
+    setItemsNotice(
+      preset.pecas.length > 0
+        ? {
+            where: 'servicos',
+            text: `“${preset.descricao}” adicionado com ${preset.pecas.length} item(ns) do estoque.`,
+            warnings,
+          }
+        : null
+    );
+  };
+
+  /** Copia serviços e peças de uma visita anterior (preço atual das peças). */
+  const handleReuseOS = (source: ServiceOrder) => {
+    setError('');
+    appendServices(source.servicos);
+    const warnings = appendParts(source.pecas);
+    setItemsNotice({
+      where: 'historico',
+      text: `Serviços e peças da ${source.numero} adicionados. Confira os valores antes de salvar.`,
+      warnings,
+    });
+  };
+
+  const handlePickClientVehicle = (newClientId: string, newVehicleId?: string) => {
+    setQuickMode('none');
+    setItemsNotice(null);
+    setClienteId(newClientId);
+    const cli = clients.find((c) => c.id === newClientId);
+    const vei =
+      cli?.veiculos.find((v) => v.id === newVehicleId) ?? cli?.veiculos[0];
+    setVeiculoId(vei?.id ?? '');
+    if (vei) setKmEntrada(String(vei.kmAtual));
   };
 
   const handleServiceMechanicChange = (id: string, nextMechanic: string) => {
@@ -382,8 +491,7 @@ export function NewOSModal({
     setServicos((prev) => prev.filter((s) => s.id !== id));
   };
 
-  const handleAddPart = () => {
-    const part = parts.find((p) => p.id === selectedPartId);
+  const handleAddPart = (part: Part) => {
     const qty = parseInt(partQty, 10);
     if (!part || isNaN(qty) || qty <= 0) {
       setError('Selecione um item e informe uma quantidade válida.');
@@ -491,6 +599,41 @@ export function NewOSModal({
     }
   };
 
+  const renderItemsNotice = (where: ItemsNotice['where']) =>
+    itemsNotice?.where === where ? (
+      <div
+        className={`flex items-start gap-2.5 p-3 rounded-lg border text-xs ${
+          itemsNotice.warnings.length > 0
+            ? 'bg-amber-50 border-amber-200 text-amber-800'
+            : 'bg-emerald-50 border-emerald-200 text-emerald-800'
+        }`}
+      >
+        {itemsNotice.warnings.length > 0 ? (
+          <AlertCircle className="w-4 h-4 shrink-0 mt-px" />
+        ) : (
+          <CheckCircle2 className="w-4 h-4 shrink-0 mt-px" />
+        )}
+        <div className="flex-1 min-w-0">
+          <p>{itemsNotice.text}</p>
+          {itemsNotice.warnings.length > 0 && (
+            <ul className="mt-1 list-disc pl-4 space-y-0.5">
+              {itemsNotice.warnings.map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => setItemsNotice(null)}
+          className="shrink-0 opacity-60 hover:opacity-100"
+          aria-label="Fechar aviso"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    ) : null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 backdrop-blur-[1px] p-4">
       <div className="bg-surface border border-slate-200 rounded-xl shadow-xl w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
@@ -579,6 +722,20 @@ export function NewOSModal({
               />
             </div>
           </div>
+
+          {/* Quick search: plate, name, phone or document fills client + vehicle */}
+          {clients.length > 0 && (
+            <div>
+              <label className="block text-xs font-medium text-slate-700 mb-1.5">
+                Buscar cliente ou veículo
+              </label>
+              <ClientVehicleSearch
+                clients={clients}
+                onPick={handlePickClientVehicle}
+                autoFocus={!isEditing}
+              />
+            </div>
+          )}
 
           {/* Client, Vehicle, Mechanic + Quick inline create buttons */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -820,6 +977,16 @@ export function NewOSModal({
             </div>
           )}
 
+          {/* Previous visits of the selected vehicle + "repeat" shortcut */}
+          {veiculoId && (
+            <VehicleHistory
+              key={veiculoId}
+              orders={vehicleHistory}
+              onReuse={handleReuseOS}
+              notice={renderItemsNotice('historico')}
+            />
+          )}
+
           {/* Vehicle Entry Checklist */}
           <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 space-y-4">
             <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
@@ -921,18 +1088,31 @@ export function NewOSModal({
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
-                {QUICK_SERVICES.map((preset) => (
+                {servicePresets.map((preset) => (
                   <button
-                    key={preset.descricao}
+                    key={preset.id}
                     type="button"
-                    onClick={() => handleAddQuickService(preset)}
-                    className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 rounded-md transition-colors whitespace-nowrap"
+                    onClick={() => handleApplyPreset(preset)}
+                    title={
+                      preset.pecas.length > 0
+                        ? `${formatBRL(preset.valor)} + ${preset.pecas.length} item(ns) do estoque`
+                        : formatBRL(preset.valor)
+                    }
+                    className="px-2 py-1 text-[11px] font-medium text-slate-600 bg-slate-100 hover:bg-blue-50 hover:text-blue-700 rounded-md transition-colors whitespace-nowrap inline-flex items-center gap-1"
                   >
                     + {preset.descricao}
+                    {preset.pecas.length > 0 && (
+                      <span className="text-[10px] font-semibold text-blue-700 bg-blue-100 rounded px-1">
+                        +{preset.pecas.length} peça{preset.pecas.length > 1 ? 's' : ''}
+                      </span>
+                    )}
                   </button>
                 ))}
               </div>
             </div>
+            {itemsNotice?.where === 'servicos' && (
+              <div className="mb-3">{renderItemsNotice('servicos')}</div>
+            )}
             <div className="flex flex-col sm:flex-row gap-2 mb-3">
               <input
                 type="text"
@@ -1046,38 +1226,23 @@ export function NewOSModal({
               Itens / Peças do Estoque
             </h3>
             <div className="flex flex-col sm:flex-row gap-2 mb-3">
-              <select
-                value={selectedPartId}
-                onChange={(e) => setSelectedPartId(e.target.value)}
-                className="flex-1 px-3 py-2 text-sm bg-surface border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
-              >
-                {parts.map((p) => (
-                  <option
-                    key={p.id}
-                    value={p.id}
-                    disabled={p.quantidade === 0}
-                  >
-                    {p.codigo} — {p.nome} ({formatBRL(p.precoVenda)} · Disp.:{' '}
-                    {p.quantidade})
-                  </option>
-                ))}
-              </select>
               <input
                 type="number"
                 min="1"
                 value={partQty}
                 onChange={(e) => setPartQty(e.target.value)}
-                className="w-full sm:w-24 px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
+                className="w-full sm:w-20 px-3 py-2 text-sm font-mono tabular-nums border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-600/20 focus:border-blue-600"
                 aria-label="Quantidade"
+                title="Quantidade"
               />
-              <button
-                type="button"
-                onClick={handleAddPart}
-                className="px-3.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100 transition-colors inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
-              >
-                <Plus className="w-4 h-4" />
-                Incluir Item
-              </button>
+              <div className="flex-1">
+                <PartSearch
+                  parts={parts}
+                  onPick={handleAddPart}
+                  isDisabled={(p) => p.quantidade === 0}
+                  placeholder="Buscar item do estoque (nome, código ou categoria) e Enter para incluir…"
+                />
+              </div>
             </div>
 
             {pecasOS.length > 0 && (

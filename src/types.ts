@@ -115,6 +115,15 @@ export interface ServiceOrder {
   fotos?: OSPhoto[];
 }
 
+/** Serviço rápido configurado pela oficina (Configurações → Serviços rápidos). */
+export interface ServicePreset {
+  id: string;
+  descricao: string;
+  valor: number;
+  /** Itens do estoque incluídos junto com o serviço. */
+  pecas: Array<{ pecaId: string; quantidade: number }>;
+}
+
 export type OSPhotoKind = 'entrada' | 'servico';
 
 export interface OSPhoto {
