@@ -14,6 +14,7 @@ import {
   List,
   MessageCircle,
   Plus,
+  RotateCcw,
   Search,
   ThumbsUp,
   Trash2,
@@ -63,6 +64,8 @@ interface ServiceOrdersViewProps {
   onRequestCloseOS: (os: ServiceOrder) => void;
   onOpenReceipt: (os: ServiceOrder) => void;
   onCopiedWhatsApp: (osNumber: string, isBudget: boolean) => void;
+  /** Reabrir OS fechada (só aparece para administradores). */
+  onRequestReopenOS?: (os: ServiceOrder) => void;
 }
 
 const STATUS_FILTERS: Array<'Todas' | OSStatus> = [
@@ -114,6 +117,7 @@ export function ServiceOrdersView({
   onRequestCloseOS,
   onOpenReceipt,
   onCopiedWhatsApp,
+  onRequestReopenOS,
 }: ServiceOrdersViewProps) {
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'Todas' | OSStatus>('Todas');
@@ -714,6 +718,18 @@ export function ServiceOrdersView({
                                 Recibo
                               </button>
 
+                              {isClosed && onRequestReopenOS && (
+                                <button
+                                  type="button"
+                                  onClick={() => onRequestReopenOS(os)}
+                                  className="p-1.5 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-lg transition-colors"
+                                  title="Reabrir OS (desfaz o fechamento)"
+                                  aria-label={`Reabrir ${os.numero}`}
+                                >
+                                  <RotateCcw className="w-4 h-4" />
+                                </button>
+                              )}
+
                               {isBudget && (
                                 <button
                                   type="button"
@@ -778,6 +794,26 @@ export function ServiceOrdersView({
                                   {os.observacoesEntrada && (
                                     <span>Obs.: {os.observacoesEntrada}</span>
                                   )}
+                                </div>
+                              )}
+
+                              {os.reaberturas && os.reaberturas.length > 0 && (
+                                <div className="pb-3 border-b border-slate-200/80 text-xs text-amber-800 space-y-0.5">
+                                  {os.reaberturas.map((r) => (
+                                    <p key={r.em} className="flex items-start gap-1.5">
+                                      <RotateCcw className="w-3.5 h-3.5 shrink-0 mt-px" />
+                                      <span>
+                                        Reaberta em{' '}
+                                        <span className="font-mono">
+                                          {new Date(r.em).toLocaleString('pt-BR', {
+                                            dateStyle: 'short',
+                                            timeStyle: 'short',
+                                          })}
+                                        </span>{' '}
+                                        por {r.por}: {r.motivo}
+                                      </span>
+                                    </p>
+                                  ))}
                                 </div>
                               )}
 
@@ -1051,14 +1087,27 @@ export function ServiceOrdersView({
                                 <span className="text-[11px] text-emerald-700 font-medium truncate">
                                   {os.formaPagamento}
                                 </span>
-                                <button
-                                  type="button"
-                                  onClick={() => onOpenReceipt(os)}
-                                  className="px-2 py-1 text-xs font-medium text-slate-700 bg-surface border border-slate-200 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 shrink-0"
-                                >
-                                  <FileText className="w-3.5 h-3.5" />
-                                  Recibo
-                                </button>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {onRequestReopenOS && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onRequestReopenOS(os)}
+                                      className="p-1 text-slate-400 hover:text-amber-700 hover:bg-amber-50 rounded-md"
+                                      title="Reabrir OS (desfaz o fechamento)"
+                                      aria-label={`Reabrir ${os.numero}`}
+                                    >
+                                      <RotateCcw className="w-3.5 h-3.5" />
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => onOpenReceipt(os)}
+                                    className="px-2 py-1 text-xs font-medium text-slate-700 bg-surface border border-slate-200 rounded-md hover:bg-slate-50 inline-flex items-center gap-1 shrink-0"
+                                  >
+                                    <FileText className="w-3.5 h-3.5" />
+                                    Recibo
+                                  </button>
+                                </div>
                               </div>
                             )}
                           </div>

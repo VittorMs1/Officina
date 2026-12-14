@@ -1,4 +1,5 @@
 export type ModuleId =
+  | 'hoje'
   | 'dashboard'
   | 'ordens'
   | 'clientes'
@@ -113,6 +114,14 @@ export interface ServiceOrder {
   pecas: OSPartItem[];
   /** Fotos do veículo na entrada e do serviço (arquivos na pasta do programa). */
   fotos?: OSPhoto[];
+  /** Cada vez que a OS fechada foi reaberta (com estorno). */
+  reaberturas?: OSReopening[];
+}
+
+export interface OSReopening {
+  em: string; // ISO datetime
+  por: string;
+  motivo: string;
 }
 
 /** Serviço rápido configurado pela oficina (Configurações → Serviços rápidos). */

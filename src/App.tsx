@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  CalendarCheck,
   CheckCircle2,
   ClipboardList,
   DollarSign,
@@ -73,6 +74,8 @@ import {
 } from './data/dataStore';
 import { deletePhotoFiles } from './data/photos';
 import { DEFAULT_SERVICE_PRESETS } from './components/OSQuickTools';
+import { buildTodayLists, countTodayAttention, TodayView } from './components/TodayView';
+import { isOSClosingEntry, ReopenOSModal } from './components/ReopenOSModal';
 
 interface NavItem {
   id: ModuleId;
@@ -83,6 +86,13 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
+  {
+    id: 'hoje',
+    label: 'Hoje',
+    title: 'Hoje',
+    ctaLabel: 'Nova OS',
+    icon: CalendarCheck,
+  },
   {
     id: 'ordens',
     label: 'Ordens de Serviço',
@@ -182,7 +192,7 @@ export default function App() {
     setMustChangePassword(false);
   };
 
-  const [activeModule, setActiveModule] = useState<ModuleId>('ordens');
+  const [activeModule, setActiveModule] = useState<ModuleId>('hoje');
   const [settingsSection, setSettingsSection] =
     useState<SettingsSectionId>('oficina');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -277,6 +287,7 @@ export default function App() {
   const [isNewOSOpen, setIsNewOSOpen] = useState(false);
   const [editingOS, setEditingOS] = useState<ServiceOrder | null>(null);
   const [closingOS, setClosingOS] = useState<ServiceOrder | null>(null);
+  const [reopeningOS, setReopeningOS] = useState<ServiceOrder | null>(null);
   const [receiptOS, setReceiptOS] = useState<ServiceOrder | null>(null);
   const [isNewClientOpen, setIsNewClientOpen] = useState(false);
   const [isNewPartOpen, setIsNewPartOpen] = useState(false);
@@ -335,6 +346,11 @@ export default function App() {
     [parts]
   );
 
+  const todayAttentionCount = useMemo(
+    () => countTodayAttention(buildTodayLists(serviceOrders, financialEntries, parts)),
+    [serviceOrders, financialEntries, parts]
+  );
+
   const pendingBillsCount = useMemo(
     () => financialEntries.filter((e) => e.status === 'Pendente').length,
     [financialEntries]
@@ -349,7 +365,7 @@ export default function App() {
         onLoginSuccess={(user, mustChange) => {
           setAuthUser(user);
           setMustChangePassword(mustChange);
-          setActiveModule('ordens');
+          setActiveModule('hoje');
         }}
       />
     );
@@ -558,6 +574,63 @@ export default function App() {
           : '.'
       }`,
       'success'
+    );
+  };
+
+  /**
+   * Desfaz o fechamento: a OS volta para "Em Andamento", as peças voltam ao
+   * estoque e os lançamentos do fechamento (entrada e parcelas) são removidos.
+   */
+  const handleReopenOS = (osId: string, motivo: string) => {
+    const target = serviceOrders.find((os) => os.id === osId);
+    if (!target || target.status !== 'Fechada' || !authUser) return;
+
+    setServiceOrders((prev) =>
+      prev.map((os) =>
+        os.id !== osId
+          ? os
+          : {
+              ...os,
+              status: 'Em Andamento',
+              dataFechamento: undefined,
+              formaPagamento: undefined,
+              pagamento: undefined,
+              desconto: undefined,
+              garantiaDias: undefined,
+              // O custo volta a ser o atual; é congelado de novo no próximo fechamento
+              pecas: os.pecas.map((p) => ({ ...p, custoUnitario: undefined })),
+              reaberturas: [
+                ...(os.reaberturas ?? []),
+                { em: new Date().toISOString(), por: authUser.nome, motivo },
+              ],
+            }
+      )
+    );
+
+    if (target.pecas.length > 0) {
+      setParts((prevParts) =>
+        prevParts.map((part) => {
+          const used = target.pecas.find((p) => p.pecaId === part.id);
+          return used ? { ...part, quantidade: part.quantidade + used.quantidade } : part;
+        })
+      );
+    }
+
+    const removed = financialEntries.filter((e) => isOSClosingEntry(e, target));
+    if (removed.length > 0) {
+      setFinancialEntries((prev) => prev.filter((e) => !isOSClosingEntry(e, target)));
+    }
+
+    setReopeningOS(null);
+    const returnedQty = target.pecas.reduce((sum, p) => sum + p.quantidade, 0);
+    const reversed = [
+      returnedQty > 0 ? `${returnedQty} item(ns) devolvido(s) ao estoque` : '',
+      removed.length > 0 ? `${removed.length} lançamento(s) removido(s) do financeiro` : '',
+    ].filter(Boolean);
+    pushToast(
+      `${target.numero} reaberta (Em Andamento)`,
+      reversed.length > 0 ? `${reversed.join(' e ')}.` : 'Nada a estornar.',
+      'info'
     );
   };
 
@@ -899,7 +972,7 @@ export default function App() {
     NAV_ITEMS.find((item) => item.id === activeModule) ?? NAV_ITEMS[0];
 
   const handlePrimaryAction = () => {
-    if (activeModule === 'dashboard' || activeModule === 'ordens') {
+    if (activeModule === 'dashboard' || activeModule === 'ordens' || activeModule === 'hoje') {
       setIsNewOSOpen(true);
     } else if (activeModule === 'clientes') {
       setIsNewClientOpen(true);
@@ -958,7 +1031,9 @@ export default function App() {
           const Icon = item.icon;
           const active = activeModule === item.id;
           const badgeCount =
-            item.id === 'ordens'
+            item.id === 'hoje'
+              ? todayAttentionCount
+              : item.id === 'ordens'
               ? openOrdersCount
               : item.id === 'estoque'
                 ? lowStockCount
@@ -993,6 +1068,8 @@ export default function App() {
                       ? 'bg-blue-700 text-white'
                       : item.id === 'estoque'
                         ? 'bg-red-500/20 text-red-300'
+                        : item.id === 'hoje'
+                          ? 'bg-blue-500/20 text-blue-200'
                         : item.id === 'financeiro'
                           ? 'bg-amber-500/20 text-amber-300'
                           : 'bg-slate-800 text-slate-300'
@@ -1097,6 +1174,21 @@ export default function App() {
 
         {/* Active Module Viewport */}
         <main className="no-print flex-1 p-4 sm:p-8 max-w-[1440px] w-full mx-auto">
+          {activeModule === 'hoje' && (
+            <TodayView
+              userName={authUser.nome}
+              serviceOrders={serviceOrders}
+              clients={clients}
+              parts={parts}
+              financialEntries={financialEntries}
+              onEditOS={(os) => (os.status === 'Fechada' ? setReceiptOS(os) : setEditingOS(os))}
+              onApproveBudget={(osId) => handleChangeOSStatus(osId, 'Aberta')}
+              onRequestCloseOS={(os) => setClosingOS(os)}
+              onSettleEntry={handleSettleFinanceEntry}
+              onNavigate={setActiveModule}
+            />
+          )}
+
           {activeModule === 'dashboard' && (
             <DashboardView
               openingBalance={preferences.saldoInicialCaixa}
@@ -1128,6 +1220,9 @@ export default function App() {
               onChangeStatus={handleChangeOSStatus}
               onRequestCloseOS={(os) => setClosingOS(os)}
               onOpenReceipt={(os) => setReceiptOS(os)}
+              onRequestReopenOS={
+                authUser.cargo === 'Administrador' ? (os) => setReopeningOS(os) : undefined
+              }
               onCopiedWhatsApp={(osNumber, isBudget) =>
                 pushToast(
                   isBudget
@@ -1250,6 +1345,17 @@ export default function App() {
           defaultWarrantyDays={preferences.garantiaPadraoDias}
           onClose={() => setClosingOS(null)}
           onConfirm={handleConfirmCloseOS}
+        />
+      )}
+
+      {reopeningOS && (
+        <ReopenOSModal
+          os={reopeningOS}
+          entries={financialEntries}
+          parts={parts}
+          cashClosings={cashClosings}
+          onCancel={() => setReopeningOS(null)}
+          onConfirm={(motivo) => handleReopenOS(reopeningOS.id, motivo)}
         />
       )}
 

@@ -4,9 +4,16 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronUp, History, Repeat, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, History, Repeat, Search, ShieldAlert, ShieldCheck } from 'lucide-react';
 import type { Client, Part, ServiceOrder, ServicePreset, Vehicle } from '../types';
-import { calculateOSBreakdown, formatBRL, formatDateBR, formatNumberBR } from '../utils/format';
+import {
+  calculateOSBreakdown,
+  formatBRL,
+  formatDateBR,
+  formatNumberBR,
+  getTodayISO,
+  shiftISODate,
+} from '../utils/format';
 import { OSStatusBadge } from './StatusBadge';
 
 /* -------------------------------------------------------------------------- */
@@ -332,6 +339,31 @@ export function PartSearch({
 
 const HISTORY_PREVIEW = 3;
 
+/** Data final da garantia de uma OS fechada (ou undefined se não tem garantia). */
+export function getWarrantyEnd(os: ServiceOrder): string | undefined {
+  if (os.status !== 'Fechada' || !os.dataFechamento || !os.garantiaDias) return undefined;
+  return shiftISODate(os.dataFechamento, os.garantiaDias);
+}
+
+/** OS do veículo cuja garantia ainda vale hoje, da que vence por último à primeira. */
+export function getActiveWarranties(
+  orders: ServiceOrder[],
+  today = getTodayISO()
+): Array<{ os: ServiceOrder; ate: string }> {
+  return orders
+    .map((os) => ({ os, ate: getWarrantyEnd(os) }))
+    .filter((w): w is { os: ServiceOrder; ate: string } => Boolean(w.ate && w.ate >= today))
+    .sort((a, b) => b.ate.localeCompare(a.ate));
+}
+
+function describeItems(os: ServiceOrder): string {
+  const items = [
+    ...os.servicos.map((s) => s.descricao),
+    ...os.pecas.map((p) => `${p.quantidade}x ${p.nome}`),
+  ];
+  return items.length > 0 ? items.join(' · ') : os.descricaoProblema;
+}
+
 export function VehicleHistory({
   orders,
   onReuse,
@@ -353,6 +385,8 @@ export function VehicleHistory({
   }
   const visible = expanded ? orders : orders.slice(0, HISTORY_PREVIEW);
   const last = orders[0];
+  const today = getTodayISO();
+  const warranties = getActiveWarranties(orders, today);
 
   return (
     <div className="border border-slate-200 rounded-xl overflow-hidden">
@@ -375,15 +409,33 @@ export function VehicleHistory({
         </button>
       </div>
 
+      {warranties.length > 0 && (
+        <div className="px-4 pt-3">
+          <div className="flex items-start gap-2.5 p-3 rounded-lg border bg-amber-50 border-amber-300 text-amber-900 text-xs">
+            <ShieldAlert className="w-4 h-4 shrink-0 mt-px text-amber-600" />
+            <div className="min-w-0">
+              <p className="font-semibold">
+                Veículo em garantia. Confira antes de cobrar serviços relacionados.
+              </p>
+              <ul className="mt-1 space-y-0.5">
+                {warranties.map(({ os, ate }) => (
+                  <li key={os.id}>
+                    Até <strong className="font-mono">{formatDateBR(ate)}</strong> ({os.numero}):{' '}
+                    {describeItems(os)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        </div>
+      )}
+
       {notice && <div className="px-4 pt-3">{notice}</div>}
 
       <ul className="divide-y divide-slate-100">
         {visible.map((os) => {
           const { totalGeral } = calculateOSBreakdown(os);
-          const items = [
-            ...os.servicos.map((s) => s.descricao),
-            ...os.pecas.map((p) => `${p.quantidade}x ${p.nome}`),
-          ];
+          const warrantyEnd = getWarrantyEnd(os);
           return (
             <li key={os.id} className="px-4 py-2.5 flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
@@ -398,10 +450,20 @@ export function VehicleHistory({
                     </span>
                   )}
                   <OSStatusBadge status={os.status} />
+                  {warrantyEnd && (
+                    <span
+                      className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                        warrantyEnd >= today ? 'text-amber-700' : 'text-slate-400'
+                      }`}
+                    >
+                      <ShieldCheck className="w-3 h-3" />
+                      {warrantyEnd >= today
+                        ? `Garantia até ${formatDateBR(warrantyEnd)}`
+                        : 'Garantia vencida'}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-slate-600 mt-1 line-clamp-2">
-                  {items.length > 0 ? items.join(' · ') : os.descricaoProblema}
-                </p>
+                <p className="text-xs text-slate-600 mt-1 line-clamp-2">{describeItems(os)}</p>
               </div>
               <div className="shrink-0 flex flex-col items-end gap-1">
                 <span className="text-xs font-mono font-medium text-slate-900 tabular-nums">
